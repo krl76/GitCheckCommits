@@ -2,11 +2,15 @@ module github.com/krl76/GitCheckCommits
 
 go 1.26.5
 
-require github.com/wailsapp/wails/v2 v2.17.1
+require (
+	github.com/wailsapp/wails/v2 v2.17.1
+	github.com/zalando/go-keyring v0.2.8
+)
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 // indirect
 	github.com/bep/debounce v1.2.1 // indirect
+	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
