@@ -1,0 +1,122 @@
+import { Download, Filter } from "lucide-react";
+import { useAppStore } from "../../store/useAppStore";
+import type { MetricType, PeriodPreset } from "../../api/types";
+
+export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () => void; onOpenNoise: () => void }) {
+  const {
+    branches,
+    branchMode,
+    branchName,
+    periodPreset,
+    metric,
+    excludeMerges,
+    noiseFilterEnabled,
+    dashboard,
+    setBranchFilter,
+    setPeriodPreset,
+    setMetric,
+    setExcludeMerges,
+    setNoiseFilterEnabled,
+  } = useAppStore();
+
+  const granLabel =
+    dashboard?.resolvedGranularity === "day"
+      ? "day"
+      : dashboard?.resolvedGranularity === "month"
+      ? "month"
+      : "week";
+  const branchLabel = branchMode === "all" ? "all branches" : branchMode === "specific" ? branchName : "default branch";
+
+  return (
+    <header className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[var(--border-default)]">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Contributors</h1>
+        <p className="text-xs text-[var(--text-muted)] mt-1">
+          Contributions per {granLabel} to {branchLabel}
+          {excludeMerges ? ", excluding merge commits" : ", including merge commits"}
+          {noiseFilterEnabled && dashboard?.noiseImpact?.activeRulesCount
+            ? ` • ${dashboard.noiseImpact.activeRulesCount} noise rules active`
+            : ""}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <select
+          value={branchMode === "specific" ? `specific:${branchName}` : branchMode}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === "default" || v === "all") setBranchFilter(v);
+            else setBranchFilter("specific", v.replace("specific:", ""));
+          }}
+          className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
+        >
+          <option value="default">Branch: Default</option>
+          <option value="all">Branch: All</option>
+          {branches.map((b) => (
+            <option key={b} value={`specific:${b}`}>
+              Branch: {b}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={periodPreset}
+          onChange={(e) => setPeriodPreset(e.target.value as PeriodPreset)}
+          className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
+        >
+          <option value="all">Period: All</option>
+          <option value="30d">Period: Last 30 days</option>
+          <option value="3m">Period: Last 3 months</option>
+          <option value="1y">Period: Last year</option>
+          {periodPreset === "custom" && <option value="custom">Period: Custom</option>}
+        </select>
+
+        <select
+          value={metric}
+          onChange={(e) => setMetric(e.target.value as MetricType)}
+          className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
+        >
+          <option value="commits">Contributions: Commits</option>
+          <option value="additions">Contributions: Additions</option>
+          <option value="deletions">Contributions: Deletions</option>
+        </select>
+
+        <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={excludeMerges}
+            onChange={(e) => setExcludeMerges(e.target.checked)}
+            className="accent-[#1f6feb]"
+          />
+          <span>No merges</span>
+        </label>
+
+        <div className="flex items-center rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]">
+          <label className="flex items-center gap-1.5 px-2.5 py-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={noiseFilterEnabled}
+              onChange={(e) => setNoiseFilterEnabled(e.target.checked)}
+              className="accent-[#1f6feb]"
+            />
+            <span>Noise filter</span>
+          </label>
+          <button
+            onClick={onOpenNoise}
+            title="Configure noise rules"
+            className="px-2 py-1.5 border-l border-[var(--border-default)] hover:bg-[var(--bg-surface)]"
+          >
+            <Filter className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <button
+          onClick={onOpenExport}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#238636] hover:bg-[#2ea043] text-white font-medium"
+        >
+          <Download className="w-3.5 h-3.5" /> Export
+        </button>
+      </div>
+    </header>
+  );
+}
