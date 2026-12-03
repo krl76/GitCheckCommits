@@ -92,7 +92,7 @@ Point it at local repository folders, clone remote HTTPS/SSH repositories into a
 - **Git** installed on `PATH` (or configured via **Settings → Custom git binary path**)
 - **Wails CLI v2:**
   ```bash
-  go install github.com/wailsapp/wails/v2/cmd/wails/latest
+  go install github.com/wailsapp/wails/v2/cmd/wails@latest
   ```
   *(or `@v2.17.1` to pin to the exact version in `go.mod`)*
 
