@@ -1,0 +1,219 @@
+package identity
+
+import (
+	"fmt"
+	"hash/fnv"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/krl76/GitCheckCommits/internal/store"
+)
+
+var palette = []string{
+	"#1f6feb", "#238636", "#8957e5", "#d29922",
+	"#db61a2", "#39c5cf", "#f78166", "#58a6ff",
+}
+
+// ResolvedAuthor represents a canonical author identity after alias resolution.
+type ResolvedAuthor struct {
+	Key          string `json:"key"`
+	DisplayName  string `json:"displayName"`
+	PrimaryEmail string `json:"primaryEmail"`
+	AvatarColor  string `json:"avatarColor"`
+	GroupID      int64  `json:"groupId"`
+}
+
+// MailmapEntry represents a parsed line from a Git .mailmap file.
+type MailmapEntry struct {
+	ProperName  string
+	ProperEmail string
+	CommitEmail string
+}
+
+// DuplicateSuggestion describes a candidate set of author emails that likely belong to one person.
+type DuplicateSuggestion struct {
+	Reason        string   `json:"reason"`
+	SuggestedName string   `json:"suggestedName"`
+	Emails        []string `json:"emails"`
+}
+
+// Resolver maps raw commit author emails to canonical ResolvedAuthor identities.
+type Resolver struct {
+	byEmail map[string]ResolvedAuthor
+}
+
+// NewResolver builds a Resolver from persisted alias groups.
+func NewResolver(groups []store.AliasGroup) *Resolver {
+	r := &Resolver{byEmail: make(map[string]ResolvedAuthor)}
+	for _, g := range groups {
+		color := g.AvatarColor
+		if color == "" {
+			color = ColorForKey(g.CanonicalEmail)
+		}
+		ra := ResolvedAuthor{
+			Key:          fmt.Sprintf("group:%d", g.ID),
+			DisplayName:  g.CanonicalName,
+			PrimaryEmail: strings.ToLower(strings.TrimSpace(g.CanonicalEmail)),
+			AvatarColor:  color,
+			GroupID:      g.ID,
+		}
+		for _, m := range g.MemberEmails {
+			r.byEmail[strings.ToLower(strings.TrimSpace(m))] = ra
+		}
+	}
+	return r
+}
+
+// Resolve returns the canonical author for emailNorm, falling back to fallbackName if ungrouped.
+func (r *Resolver) Resolve(emailNorm, fallbackName string) ResolvedAuthor {
+	norm := strings.ToLower(strings.TrimSpace(emailNorm))
+	if r != nil {
+		if ra, ok := r.byEmail[norm]; ok {
+			return ra
+		}
+	}
+	name := strings.TrimSpace(fallbackName)
+	if name == "" {
+		name = norm
+	}
+	return ResolvedAuthor{
+		Key:          "email:" + norm,
+		DisplayName:  name,
+		PrimaryEmail: norm,
+		AvatarColor:  ColorForKey(norm),
+		GroupID:      0,
+	}
+}
+
+// ColorForKey deterministically selects an avatar color from the palette for a key.
+func ColorForKey(key string) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(key))
+	return palette[int(h.Sum32())%len(palette)]
+}
+
+var mailmapEmailRe = regexp.MustCompile(`<([^>]+)>`)
+
+// ParseMailmap parses .mailmap content into normalized MailmapEntry records.
+func ParseMailmap(content string) []MailmapEntry {
+	var out []MailmapEntry
+	for _, rawLine := range strings.Split(content, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		matches := mailmapEmailRe.FindAllStringSubmatchIndex(line, -1)
+		if len(matches) < 2 {
+			continue
+		}
+		properEmail := strings.ToLower(strings.TrimSpace(line[matches[0][2]:matches[0][3]]))
+		commitEmail := strings.ToLower(strings.TrimSpace(line[matches[len(matches)-1][2]:matches[len(matches)-1][3]]))
+		properName := strings.TrimSpace(line[:matches[0][0]])
+		if properName == "" {
+			properName = properEmail
+		}
+		out = append(out, MailmapEntry{
+			ProperName:  properName,
+			ProperEmail: properEmail,
+			CommitEmail: commitEmail,
+		})
+	}
+	return out
+}
+
+// SuggestDuplicates finds ungrouped author identities sharing a display name or email/GitHub handle.
+func SuggestDuplicates(identities []store.RawAuthorIdentity, groups []store.AliasGroup) []DuplicateSuggestion {
+	grouped := make(map[string]bool)
+	for _, g := range groups {
+		for _, m := range g.MemberEmails {
+			grouped[strings.ToLower(strings.TrimSpace(m))] = true
+		}
+	}
+
+	ungrouped := make([]store.RawAuthorIdentity, 0)
+	for _, id := range identities {
+		norm := strings.ToLower(strings.TrimSpace(id.EmailNorm))
+		if norm == "" || grouped[norm] {
+			continue
+		}
+		id.EmailNorm = norm
+		ungrouped = append(ungrouped, id)
+	}
+
+	byName := make(map[string][]store.RawAuthorIdentity)
+	byHandle := make(map[string][]store.RawAuthorIdentity)
+	for _, id := range ungrouped {
+		nameKey := strings.ToLower(strings.TrimSpace(id.LatestName))
+		if nameKey != "" {
+			byName[nameKey] = append(byName[nameKey], id)
+		}
+		handle := extractHandle(id.EmailNorm)
+		if handle != "" {
+			byHandle[handle] = append(byHandle[handle], id)
+		}
+	}
+
+	seenPair := make(map[string]bool)
+	var suggestions []DuplicateSuggestion
+
+	addGroup := func(list []store.RawAuthorIdentity, reason string) {
+		if len(list) < 2 {
+			return
+		}
+		emails := make([]string, 0, len(list))
+		for _, item := range list {
+			emails = append(emails, item.EmailNorm)
+		}
+		sort.Strings(emails)
+		key := strings.Join(emails, "|")
+		if seenPair[key] {
+			return
+		}
+		seenPair[key] = true
+		suggestedName := strings.TrimSpace(list[0].LatestName)
+		if suggestedName == "" {
+			suggestedName = emails[0]
+		}
+		suggestions = append(suggestions, DuplicateSuggestion{
+			Reason:        reason,
+			SuggestedName: suggestedName,
+			Emails:        emails,
+		})
+	}
+
+	nameKeys := make([]string, 0, len(byName))
+	for k := range byName {
+		nameKeys = append(nameKeys, k)
+	}
+	sort.Strings(nameKeys)
+	for _, k := range nameKeys {
+		addGroup(byName[k], "Matching author name")
+	}
+
+	handleKeys := make([]string, 0, len(byHandle))
+	for k := range byHandle {
+		handleKeys = append(handleKeys, k)
+	}
+	sort.Strings(handleKeys)
+	for _, k := range handleKeys {
+		addGroup(byHandle[k], "Matching email / GitHub noreply handle")
+	}
+
+	return suggestions
+}
+
+func extractHandle(email string) string {
+	at := strings.Index(email, "@")
+	if at <= 0 {
+		return ""
+	}
+	local := email[:at]
+	domain := email[at+1:]
+	if domain == "users.noreply.github.com" {
+		if plus := strings.Index(local, "+"); plus != -1 {
+			local = local[plus+1:]
+		}
+	}
+	return strings.ToLower(strings.TrimSpace(local))
+}
