@@ -1,0 +1,681 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/krl76/GitCheckCommits/internal/gitlog"
+	_ "modernc.org/sqlite"
+)
+
+type Store struct {
+	db *sql.DB
+}
+
+func Open(dsn string) (*Store, error) {
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;`); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if _, err := db.Exec(schemaSQL); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	s := &Store{db: db}
+	if err := s.seedDefaults(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) seedDefaults(ctx context.Context) error {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM noise_rules`).Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		if _, err := s.ResetNoiseRulesToDefault(ctx); err != nil {
+			return err
+		}
+	}
+	defaults := map[string]string{
+		"theme":                  "dark",
+		"avatars_online_enabled": "false",
+		"git_binary_path":        "",
+	}
+	for k, v := range defaults {
+		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)`, k, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) CreateRepo(ctx context.Context, r Repository) (Repository, error) {
+	now := time.Now().Unix()
+	if r.CreatedAt == 0 {
+		r.CreatedAt = now
+	}
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO repositories(name, source_type, source_location, cache_path, default_branch, has_token, last_synced_at, last_error, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.Name, r.SourceType, r.SourceLocation, r.CachePath, r.DefaultBranch, boolToInt(r.HasToken), r.LastSyncedAt, r.LastError, r.CreatedAt,
+	)
+	if err != nil {
+		return Repository{}, err
+	}
+	r.ID, err = res.LastInsertId()
+	return r, err
+}
+
+func (s *Store) GetRepo(ctx context.Context, id int64) (Repository, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT id, name, source_type, source_location, cache_path, default_branch, has_token, last_synced_at, last_error, created_at
+		FROM repositories WHERE id = ?`, id)
+	return scanRepo(row)
+}
+
+func (s *Store) ListRepos(ctx context.Context) ([]Repository, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, name, source_type, source_location, cache_path, default_branch, has_token, last_synced_at, last_error, created_at
+		FROM repositories ORDER BY name COLLATE NOCASE ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]Repository, 0)
+	for rows.Next() {
+		r, err := scanRepo(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateRepoSyncState(ctx context.Context, id int64, defaultBranch string, syncedAt *int64, lastErr string, hasToken *bool) error {
+	if hasToken != nil {
+		_, err := s.db.ExecContext(ctx, `
+			UPDATE repositories SET default_branch = COALESCE(NULLIF(?, ''), default_branch),
+			last_synced_at = COALESCE(?, last_synced_at), last_error = ?, has_token = ?
+			WHERE id = ?`, defaultBranch, syncedAt, lastErr, boolToInt(*hasToken), id)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE repositories SET default_branch = COALESCE(NULLIF(?, ''), default_branch),
+		last_synced_at = COALESCE(?, last_synced_at), last_error = ?
+		WHERE id = ?`, defaultBranch, syncedAt, lastErr, id)
+	return err
+}
+
+func (s *Store) DeleteRepo(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM repositories WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) UpsertCommitsBatch(ctx context.Context, repoID int64, commits []gitlog.ParsedCommit) error {
+	if len(commits) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	stmtCommit, err := tx.PrepareContext(ctx, `
+		INSERT OR REPLACE INTO commits(repo_id, sha, author_name, author_email, author_email_norm, authored_at, subject, parent_count, is_merge)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer stmtCommit.Close()
+
+	stmtDelFiles, err := tx.PrepareContext(ctx, `DELETE FROM commit_files WHERE repo_id = ? AND commit_sha = ?`)
+	if err != nil {
+		return err
+	}
+	defer stmtDelFiles.Close()
+
+	stmtFile, err := tx.PrepareContext(ctx, `
+		INSERT INTO commit_files(repo_id, commit_sha, file_path, extension, additions, deletions, is_binary)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer stmtFile.Close()
+
+	for _, c := range commits {
+		norm := strings.ToLower(strings.TrimSpace(c.AuthorEmail))
+		if _, err := stmtCommit.ExecContext(ctx, repoID, c.SHA, c.AuthorName, c.AuthorEmail, norm, c.AuthoredAt, c.Subject, c.ParentCount, boolToInt(c.IsMerge)); err != nil {
+			return err
+		}
+		if _, err := stmtDelFiles.ExecContext(ctx, repoID, c.SHA); err != nil {
+			return err
+		}
+		for _, f := range c.Files {
+			if _, err := stmtFile.ExecContext(ctx, repoID, c.SHA, f.Path, f.Extension, f.Additions, f.Deletions, boolToInt(f.IsBinary)); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) GetBranchTips(ctx context.Context, repoID int64) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT branch_name, head_sha FROM branch_tips WHERE repo_id = ?`, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var name, sha string
+		if err := rows.Scan(&name, &sha); err != nil {
+			return nil, err
+		}
+		out[name] = sha
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ReplaceBranchCommits(ctx context.Context, repoID int64, branchName string, headSHA string, shas []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM branch_commits WHERE repo_id = ? AND branch_name = ?`, repoID, branchName); err != nil {
+		return err
+	}
+	stmt, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO branch_commits(repo_id, branch_name, commit_sha) VALUES (?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, sha := range shas {
+		if _, err := stmt.ExecContext(ctx, repoID, branchName, sha); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO branch_tips(repo_id, branch_name, head_sha) VALUES (?, ?, ?)`, repoID, branchName, headSHA); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) AppendBranchCommits(ctx context.Context, repoID int64, branchName string, headSHA string, newSHAs []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	stmt, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO branch_commits(repo_id, branch_name, commit_sha) VALUES (?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, sha := range newSHAs {
+		if _, err := stmt.ExecContext(ctx, repoID, branchName, sha); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO branch_tips(repo_id, branch_name, head_sha) VALUES (?, ?, ?)`, repoID, branchName, headSHA); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) DeleteMissingBranches(ctx context.Context, repoID int64, active map[string]bool) error {
+	existing, err := s.GetBranchTips(ctx, repoID)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for name := range existing {
+		if !active[name] {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM branch_commits WHERE repo_id = ? AND branch_name = ?`, repoID, name); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM branch_tips WHERE repo_id = ? AND branch_name = ?`, repoID, name); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) PruneOrphanCommits(ctx context.Context, repoID int64) error {
+	_, err := s.db.ExecContext(ctx, `
+		DELETE FROM commits
+		WHERE repo_id = ?
+		  AND NOT EXISTS (
+		    SELECT 1 FROM branch_commits bc
+		    WHERE bc.repo_id = commits.repo_id AND bc.commit_sha = commits.sha
+		  )`, repoID)
+	return err
+}
+
+func (s *Store) ListBranchNames(ctx context.Context, repoIDs []int64) ([]string, error) {
+	if len(repoIDs) == 0 {
+		return []string{}, nil
+	}
+	ph, args := int64Placeholders(repoIDs)
+	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
+		SELECT DISTINCT branch_name FROM branch_tips WHERE repo_id IN (%s) ORDER BY branch_name ASC`, ph), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]string, 0)
+	for rows.Next() {
+		var b string
+		if err := rows.Scan(&b); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) QueryCommitsWithFiles(
+	ctx context.Context,
+	repoIDs []int64,
+	branchMode string,
+	branchName string,
+	excludeMerges bool,
+	fromUnix *int64,
+	toUnix *int64,
+) ([]CommitRecord, error) {
+	if len(repoIDs) == 0 {
+		return []CommitRecord{}, nil
+	}
+	ph, args := int64Placeholders(repoIDs)
+	var qb strings.Builder
+	qb.WriteString(`
+		SELECT DISTINCT c.repo_id, r.name, c.sha, c.author_name, c.author_email, c.author_email_norm,
+		       c.authored_at, c.subject, c.parent_count, c.is_merge
+		FROM commits c
+		JOIN repositories r ON r.id = c.repo_id `)
+
+	switch branchMode {
+	case "default":
+		qb.WriteString(`JOIN branch_commits bc ON bc.repo_id = c.repo_id AND bc.commit_sha = c.sha AND bc.branch_name = r.default_branch `)
+	case "specific":
+		qb.WriteString(`JOIN branch_commits bc ON bc.repo_id = c.repo_id AND bc.commit_sha = c.sha AND bc.branch_name = ? `)
+		args = append([]any{branchName}, args...)
+	}
+
+	qb.WriteString(fmt.Sprintf(`WHERE c.repo_id IN (%s) `, ph))
+	if excludeMerges {
+		qb.WriteString(`AND c.is_merge = 0 `)
+	}
+	if fromUnix != nil {
+		qb.WriteString(`AND c.authored_at >= ? `)
+		args = append(args, *fromUnix)
+	}
+	if toUnix != nil {
+		qb.WriteString(`AND c.authored_at <= ? `)
+		args = append(args, *toUnix)
+	}
+	qb.WriteString(`ORDER BY c.authored_at ASC`)
+
+	rows, err := s.db.QueryContext(ctx, qb.String(), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	commits := make([]CommitRecord, 0)
+	type key struct {
+		repoID int64
+		sha    string
+	}
+	index := make(map[key]int)
+	for rows.Next() {
+		var c CommitRecord
+		var isMerge int
+		if err := rows.Scan(&c.RepoID, &c.RepoName, &c.SHA, &c.AuthorName, &c.AuthorEmail, &c.AuthorEmailNorm, &c.AuthoredAt, &c.Subject, &c.ParentCount, &isMerge); err != nil {
+			return nil, err
+		}
+		c.IsMerge = isMerge == 1
+		index[key{c.RepoID, c.SHA}] = len(commits)
+		commits = append(commits, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(commits) == 0 {
+		return commits, nil
+	}
+
+	ph2, fargs := int64Placeholders(repoIDs)
+	frows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
+		SELECT repo_id, commit_sha, file_path, extension, additions, deletions, is_binary
+		FROM commit_files WHERE repo_id IN (%s)`, ph2), fargs...)
+	if err != nil {
+		return nil, err
+	}
+	defer frows.Close()
+	for frows.Next() {
+		var repoID int64
+		var sha string
+		var f CommitFileRecord
+		var isBin int
+		if err := frows.Scan(&repoID, &sha, &f.FilePath, &f.Extension, &f.Additions, &f.Deletions, &isBin); err != nil {
+			return nil, err
+		}
+		f.IsBinary = isBin == 1
+		if idx, ok := index[key{repoID, sha}]; ok {
+			commits[idx].Files = append(commits[idx].Files, f)
+		}
+	}
+	return commits, frows.Err()
+}
+
+func (s *Store) ListRawAuthorIdentities(ctx context.Context) ([]RawAuthorIdentity, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT author_email_norm,
+		       (SELECT c2.author_name FROM commits c2 WHERE c2.author_email_norm = c.author_email_norm ORDER BY c2.authored_at DESC LIMIT 1) AS latest_name,
+		       COUNT(*) AS cnt
+		FROM commits c
+		GROUP BY author_email_norm
+		ORDER BY cnt DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]RawAuthorIdentity, 0)
+	for rows.Next() {
+		var r RawAuthorIdentity
+		if err := rows.Scan(&r.EmailNorm, &r.LatestName, &r.CommitCount); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ListAliasGroups(ctx context.Context) ([]AliasGroup, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, canonical_name, canonical_email, avatar_color FROM alias_groups ORDER BY canonical_name COLLATE NOCASE ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	groups := make([]AliasGroup, 0)
+	byID := make(map[int64]int)
+	for rows.Next() {
+		var g AliasGroup
+		if err := rows.Scan(&g.ID, &g.CanonicalName, &g.CanonicalEmail, &g.AvatarColor); err != nil {
+			return nil, err
+		}
+		g.MemberEmails = []string{}
+		byID[g.ID] = len(groups)
+		groups = append(groups, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	mrows, err := s.db.QueryContext(ctx, `SELECT group_id, match_email_norm FROM alias_members ORDER BY match_email_norm ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer mrows.Close()
+	for mrows.Next() {
+		var gid int64
+		var email string
+		if err := mrows.Scan(&gid, &email); err != nil {
+			return nil, err
+		}
+		if idx, ok := byID[gid]; ok {
+			groups[idx].MemberEmails = append(groups[idx].MemberEmails, email)
+		}
+	}
+	return groups, mrows.Err()
+}
+
+func (s *Store) SaveAliasGroup(ctx context.Context, g AliasGroup, source string) (AliasGroup, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AliasGroup{}, err
+	}
+	defer tx.Rollback()
+
+	if g.ID == 0 {
+		res, err := tx.ExecContext(ctx, `INSERT INTO alias_groups(canonical_name, canonical_email, avatar_color) VALUES (?, ?, ?)`,
+			g.CanonicalName, strings.ToLower(strings.TrimSpace(g.CanonicalEmail)), g.AvatarColor)
+		if err != nil {
+			return AliasGroup{}, err
+		}
+		g.ID, err = res.LastInsertId()
+		if err != nil {
+			return AliasGroup{}, err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE alias_groups SET canonical_name = ?, canonical_email = ?, avatar_color = ? WHERE id = ?`,
+			g.CanonicalName, strings.ToLower(strings.TrimSpace(g.CanonicalEmail)), g.AvatarColor, g.ID); err != nil {
+			return AliasGroup{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM alias_members WHERE group_id = ?`, g.ID); err != nil {
+			return AliasGroup{}, err
+		}
+	}
+
+	seen := make(map[string]bool)
+	cleaned := make([]string, 0, len(g.MemberEmails))
+	for _, m := range g.MemberEmails {
+		norm := strings.ToLower(strings.TrimSpace(m))
+		if norm == "" || seen[norm] {
+			continue
+		}
+		seen[norm] = true
+		cleaned = append(cleaned, norm)
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO alias_members(group_id, match_email_norm, source) VALUES (?, ?, ?)`, g.ID, norm, source); err != nil {
+			return AliasGroup{}, err
+		}
+	}
+	g.MemberEmails = cleaned
+	return g, tx.Commit()
+}
+
+func (s *Store) DeleteAliasGroup(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM alias_groups WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) ListNoiseRules(ctx context.Context) ([]NoiseRule, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, pattern, category, enabled, is_preset FROM noise_rules ORDER BY is_preset DESC, category ASC, pattern ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]NoiseRule, 0)
+	for rows.Next() {
+		var r NoiseRule
+		var enabled, preset int
+		if err := rows.Scan(&r.ID, &r.Pattern, &r.Category, &enabled, &preset); err != nil {
+			return nil, err
+		}
+		r.Enabled = enabled == 1
+		r.IsPreset = preset == 1
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveNoiseRules(ctx context.Context, rules []NoiseRule) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM noise_rules`); err != nil {
+		return err
+	}
+	for _, r := range rules {
+		p := strings.TrimSpace(r.Pattern)
+		if p == "" {
+			continue
+		}
+		cat := r.Category
+		if cat == "" {
+			cat = "custom"
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO noise_rules(pattern, category, enabled, is_preset) VALUES (?, ?, ?, ?)`,
+			p, cat, boolToInt(r.Enabled), boolToInt(r.IsPreset)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) ResetNoiseRulesToDefault(ctx context.Context) ([]NoiseRule, error) {
+	if err := s.SaveNoiseRules(ctx, DefaultNoisePresets); err != nil {
+		return nil, err
+	}
+	return s.ListNoiseRules(ctx)
+}
+
+func (s *Store) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, created_at FROM workspaces ORDER BY name COLLATE NOCASE ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]Workspace, 0)
+	byID := make(map[int64]int)
+	for rows.Next() {
+		var w Workspace
+		if err := rows.Scan(&w.ID, &w.Name, &w.CreatedAt); err != nil {
+			return nil, err
+		}
+		w.RepoIDs = []int64{}
+		byID[w.ID] = len(out)
+		out = append(out, w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rrows, err := s.db.QueryContext(ctx, `SELECT workspace_id, repo_id FROM workspace_repos ORDER BY repo_id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rrows.Close()
+	for rrows.Next() {
+		var wid, rid int64
+		if err := rrows.Scan(&wid, &rid); err != nil {
+			return nil, err
+		}
+		if idx, ok := byID[wid]; ok {
+			out[idx].RepoIDs = append(out[idx].RepoIDs, rid)
+		}
+	}
+	return out, rrows.Err()
+}
+
+func (s *Store) SaveWorkspace(ctx context.Context, w Workspace) (Workspace, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Workspace{}, err
+	}
+	defer tx.Rollback()
+
+	if w.ID == 0 {
+		w.CreatedAt = time.Now().Unix()
+		res, err := tx.ExecContext(ctx, `INSERT INTO workspaces(name, created_at) VALUES (?, ?)`, strings.TrimSpace(w.Name), w.CreatedAt)
+		if err != nil {
+			return Workspace{}, err
+		}
+		w.ID, err = res.LastInsertId()
+		if err != nil {
+			return Workspace{}, err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET name = ? WHERE id = ?`, strings.TrimSpace(w.Name), w.ID); err != nil {
+			return Workspace{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM workspace_repos WHERE workspace_id = ?`, w.ID); err != nil {
+			return Workspace{}, err
+		}
+	}
+	for _, rid := range w.RepoIDs {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO workspace_repos(workspace_id, repo_id) VALUES (?, ?)`, w.ID, rid); err != nil {
+			return Workspace{}, err
+		}
+	}
+	return w, tx.Commit()
+}
+
+func (s *Store) DeleteWorkspace(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) GetSetting(ctx context.Context, key string) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return v, err
+}
+
+func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)`, key, value)
+	return err
+}
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanRepo(r rowScanner) (Repository, error) {
+	var repo Repository
+	var hasTok int
+	var synced sql.NullInt64
+	if err := r.Scan(&repo.ID, &repo.Name, &repo.SourceType, &repo.SourceLocation, &repo.CachePath, &repo.DefaultBranch, &hasTok, &synced, &repo.LastError, &repo.CreatedAt); err != nil {
+		return Repository{}, err
+	}
+	repo.HasToken = hasTok == 1
+	if synced.Valid {
+		v := synced.Int64
+		repo.LastSyncedAt = &v
+	}
+	return repo, nil
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func int64Placeholders(ids []int64) (string, []any) {
+	ph := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		ph[i] = "?"
+		args[i] = id
+	}
+	return strings.Join(ph, ","), args
+}

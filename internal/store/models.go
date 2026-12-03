@@ -1,0 +1,65 @@
+package store
+
+type Repository struct {
+	ID             int64  `json:"id"`
+	Name           string `json:"name"`
+	SourceType     string `json:"sourceType"` // "local" | "remote"
+	SourceLocation string `json:"sourceLocation"`
+	CachePath      string `json:"cachePath"`
+	DefaultBranch  string `json:"defaultBranch"`
+	HasToken       bool   `json:"hasToken"`
+	LastSyncedAt   *int64 `json:"lastSyncedAt"`
+	LastError      string `json:"lastError"`
+	CreatedAt      int64  `json:"createdAt"`
+}
+
+type CommitFileRecord struct {
+	FilePath  string `json:"filePath"`
+	Extension string `json:"extension"`
+	Additions int    `json:"additions"`
+	Deletions int    `json:"deletions"`
+	IsBinary  bool   `json:"isBinary"`
+}
+
+type CommitRecord struct {
+	RepoID          int64              `json:"repoId"`
+	RepoName        string             `json:"repoName"`
+	SHA             string             `json:"sha"`
+	AuthorName      string             `json:"authorName"`
+	AuthorEmail     string             `json:"authorEmail"`
+	AuthorEmailNorm string             `json:"authorEmailNorm"`
+	AuthoredAt      int64              `json:"authoredAt"`
+	Subject         string             `json:"subject"`
+	ParentCount     int                `json:"parentCount"`
+	IsMerge         bool               `json:"isMerge"`
+	Files           []CommitFileRecord `json:"files"`
+}
+
+type AliasGroup struct {
+	ID             int64    `json:"id"`
+	CanonicalName  string   `json:"canonicalName"`
+	CanonicalEmail string   `json:"canonicalEmail"`
+	AvatarColor    string   `json:"avatarColor"`
+	MemberEmails   []string `json:"memberEmails"`
+}
+
+type NoiseRule struct {
+	ID       int64  `json:"id"`
+	Pattern  string `json:"pattern"`
+	Category string `json:"category"` // "lockfile" | "build" | "generated" | "custom"
+	Enabled  bool   `json:"enabled"`
+	IsPreset bool   `json:"isPreset"`
+}
+
+type Workspace struct {
+	ID        int64   `json:"id"`
+	Name      string  `json:"name"`
+	RepoIDs   []int64 `json:"repoIds"`
+	CreatedAt int64   `json:"createdAt"`
+}
+
+type RawAuthorIdentity struct {
+	EmailNorm   string `json:"emailNorm"`
+	LatestName  string `json:"latestName"`
+	CommitCount int    `json:"commitCount"`
+}

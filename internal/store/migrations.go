@@ -1,0 +1,120 @@
+package store
+
+const schemaSQL = `
+CREATE TABLE IF NOT EXISTS repositories (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    name             TEXT NOT NULL,
+    source_type      TEXT NOT NULL CHECK (source_type IN ('local', 'remote')),
+    source_location  TEXT NOT NULL UNIQUE,
+    cache_path       TEXT NOT NULL,
+    default_branch   TEXT NOT NULL DEFAULT '',
+    has_token        INTEGER NOT NULL DEFAULT 0,
+    last_synced_at   INTEGER,
+    last_error       TEXT NOT NULL DEFAULT '',
+    created_at       INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS branch_tips (
+    repo_id          INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    branch_name      TEXT NOT NULL,
+    head_sha         TEXT NOT NULL,
+    PRIMARY KEY (repo_id, branch_name)
+);
+
+CREATE TABLE IF NOT EXISTS commits (
+    repo_id           INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    sha               TEXT NOT NULL,
+    author_name       TEXT NOT NULL,
+    author_email      TEXT NOT NULL,
+    author_email_norm TEXT NOT NULL,
+    authored_at       INTEGER NOT NULL,
+    subject           TEXT NOT NULL,
+    parent_count      INTEGER NOT NULL,
+    is_merge          INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (repo_id, sha)
+);
+CREATE INDEX IF NOT EXISTS idx_commits_repo_date ON commits(repo_id, authored_at);
+CREATE INDEX IF NOT EXISTS idx_commits_email_norm ON commits(author_email_norm);
+
+CREATE TABLE IF NOT EXISTS commit_files (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo_id          INTEGER NOT NULL,
+    commit_sha       TEXT NOT NULL,
+    file_path        TEXT NOT NULL,
+    extension        TEXT NOT NULL,
+    additions        INTEGER NOT NULL DEFAULT 0,
+    deletions        INTEGER NOT NULL DEFAULT 0,
+    is_binary        INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (repo_id, commit_sha) REFERENCES commits(repo_id, sha) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_commit_files_lookup ON commit_files(repo_id, commit_sha);
+
+CREATE TABLE IF NOT EXISTS branch_commits (
+    repo_id          INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    branch_name      TEXT NOT NULL,
+    commit_sha       TEXT NOT NULL,
+    PRIMARY KEY (repo_id, branch_name, commit_sha)
+);
+CREATE INDEX IF NOT EXISTS idx_branch_commits_sha ON branch_commits(repo_id, commit_sha);
+
+CREATE TABLE IF NOT EXISTS alias_groups (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    canonical_name   TEXT NOT NULL,
+    canonical_email  TEXT NOT NULL,
+    avatar_color     TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS alias_members (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id         INTEGER NOT NULL REFERENCES alias_groups(id) ON DELETE CASCADE,
+    match_email_norm TEXT NOT NULL UNIQUE,
+    source           TEXT NOT NULL DEFAULT 'manual'
+);
+
+CREATE TABLE IF NOT EXISTS noise_rules (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    pattern          TEXT NOT NULL UNIQUE,
+    category         TEXT NOT NULL,
+    enabled          INTEGER NOT NULL DEFAULT 1,
+    is_preset        INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS workspaces (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    name             TEXT NOT NULL UNIQUE,
+    created_at       INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workspace_repos (
+    workspace_id     INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    repo_id          INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    PRIMARY KEY (workspace_id, repo_id)
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key              TEXT PRIMARY KEY,
+    value            TEXT NOT NULL
+);
+`
+
+var DefaultNoisePresets = []NoiseRule{
+	{Pattern: "**/package-lock.json", Category: "lockfile", Enabled: true, IsPreset: true},
+	{Pattern: "**/yarn.lock", Category: "lockfile", Enabled: true, IsPreset: true},
+	{Pattern: "**/pnpm-lock.yaml", Category: "lockfile", Enabled: true, IsPreset: true},
+	{Pattern: "**/go.sum", Category: "lockfile", Enabled: true, IsPreset: true},
+	{Pattern: "**/Cargo.lock", Category: "lockfile", Enabled: true, IsPreset: true},
+	{Pattern: "**/poetry.lock", Category: "lockfile", Enabled: true, IsPreset: true},
+	{Pattern: "**/composer.lock", Category: "lockfile", Enabled: true, IsPreset: true},
+	{Pattern: "**/Gemfile.lock", Category: "lockfile", Enabled: true, IsPreset: true},
+	{Pattern: "vendor/**", Category: "build", Enabled: true, IsPreset: true},
+	{Pattern: "**/node_modules/**", Category: "build", Enabled: true, IsPreset: true},
+	{Pattern: "dist/**", Category: "build", Enabled: true, IsPreset: true},
+	{Pattern: "build/**", Category: "build", Enabled: true, IsPreset: true},
+	{Pattern: ".next/**", Category: "build", Enabled: true, IsPreset: true},
+	{Pattern: "out/**", Category: "build", Enabled: true, IsPreset: true},
+	{Pattern: "**/*.min.js", Category: "generated", Enabled: true, IsPreset: true},
+	{Pattern: "**/*.min.css", Category: "generated", Enabled: true, IsPreset: true},
+	{Pattern: "**/*.map", Category: "generated", Enabled: true, IsPreset: true},
+	{Pattern: "**/*.pb.go", Category: "generated", Enabled: true, IsPreset: true},
+	{Pattern: "**/*.generated.*", Category: "generated", Enabled: true, IsPreset: true},
+}
