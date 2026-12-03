@@ -1,0 +1,242 @@
+import { create } from "zustand";
+import { api } from "../api/client";
+import type {
+  AliasState,
+  AnalyticsQuery,
+  AppSettings,
+  BranchMode,
+  DashboardResponse,
+  GitStatus,
+  MetricType,
+  NoiseRule,
+  PeriodPreset,
+  Repository,
+  SyncProgress,
+  Workspace,
+} from "../api/types";
+import { computePeriodBounds } from "../utils/format";
+
+interface AppStoreState {
+  gitStatus: GitStatus | null;
+  settings: AppSettings;
+  repos: Repository[];
+  selectedRepoIds: number[];
+  workspaces: Workspace[];
+  branches: string[];
+  aliases: AliasState | null;
+  noiseRules: NoiseRule[];
+
+  branchMode: BranchMode;
+  branchName: string;
+  periodPreset: PeriodPreset;
+  fromUnix: number | null;
+  toUnix: number | null;
+  metric: MetricType;
+  granularity: "auto" | "day" | "week" | "month";
+  excludeMerges: boolean;
+  noiseFilterEnabled: boolean;
+  hideNoiseOnlyCommits: boolean;
+  searchAuthor: string;
+
+  dashboard: DashboardResponse | null;
+  loadingDashboard: boolean;
+  syncProgress: Record<number, SyncProgress>;
+  toast: string | null;
+  activeAuthorKey: string | null;
+
+  buildQuery: () => AnalyticsQuery;
+  loadInitial: () => Promise<void>;
+  refreshRepos: () => Promise<void>;
+  refreshDashboard: () => Promise<void>;
+  toggleRepoSelection: (repoId: number) => void;
+  selectOnlyRepo: (repoId: number) => void;
+  selectWorkspace: (ws: Workspace) => void;
+  setBranchFilter: (mode: BranchMode, name?: string) => void;
+  setPeriodPreset: (preset: PeriodPreset) => void;
+  setBrushRange: (fromUnix: number | null, toUnix: number | null) => void;
+  setMetric: (metric: MetricType) => void;
+  setExcludeMerges: (v: boolean) => void;
+  setNoiseFilterEnabled: (v: boolean) => void;
+  setHideNoiseOnlyCommits: (v: boolean) => void;
+  setSearchAuthor: (s: string) => void;
+  setActiveAuthorKey: (key: string | null) => void;
+  setToast: (msg: string | null) => void;
+  handleSyncProgress: (p: SyncProgress) => void;
+  applyTheme: (theme: "dark" | "light") => void;
+}
+
+export const useAppStore = create<AppStoreState>((set, get) => ({
+  gitStatus: null,
+  settings: { theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" },
+  repos: [],
+  selectedRepoIds: [],
+  workspaces: [],
+  branches: [],
+  aliases: null,
+  noiseRules: [],
+
+  branchMode: "default",
+  branchName: "",
+  periodPreset: "all",
+  fromUnix: null,
+  toUnix: null,
+  metric: "commits",
+  granularity: "auto",
+  excludeMerges: true,
+  noiseFilterEnabled: true,
+  hideNoiseOnlyCommits: false,
+  searchAuthor: "",
+
+  dashboard: null,
+  loadingDashboard: false,
+  syncProgress: {},
+  toast: null,
+  activeAuthorKey: null,
+
+  buildQuery: () => {
+    const s = get();
+    return {
+      repoIds: s.selectedRepoIds,
+      branchMode: s.branchMode,
+      branchName: s.branchName,
+      excludeMerges: s.excludeMerges,
+      fromUnix: s.fromUnix,
+      toUnix: s.toUnix,
+      metric: s.metric,
+      granularity: s.granularity,
+      noiseFilterEnabled: s.noiseFilterEnabled,
+      hideNoiseOnlyCommits: s.hideNoiseOnlyCommits,
+      searchAuthor: s.searchAuthor,
+    };
+  },
+
+  applyTheme: (theme) => {
+    const root = document.documentElement;
+    root.classList.remove("dark", "light");
+    root.classList.add(theme);
+  },
+
+  loadInitial: async () => {
+    const [gitStatus, settings, repos, workspaces, aliases, noiseRules] = await Promise.all([
+      api.checkGitAvailable(),
+      api.getSettings(),
+      api.listRepos(),
+      api.listWorkspaces(),
+      api.listAliases(),
+      api.listNoiseRules(),
+    ]);
+    get().applyTheme(settings.theme);
+    const selected = repos.length > 0 ? [repos[0].id] : [];
+    const branches = selected.length > 0 ? await api.listBranches(selected) : [];
+    set({ gitStatus, settings, repos, selectedRepoIds: selected, workspaces, branches, aliases, noiseRules });
+    if (selected.length > 0) {
+      await get().refreshDashboard();
+    }
+  },
+
+  refreshRepos: async () => {
+    const [repos, workspaces, aliases] = await Promise.all([
+      api.listRepos(),
+      api.listWorkspaces(),
+      api.listAliases(),
+    ]);
+    const validIds = new Set(repos.map((r) => r.id));
+    let selected = get().selectedRepoIds.filter((id) => validIds.has(id));
+    if (selected.length === 0 && repos.length > 0) {
+      selected = [repos[0].id];
+    }
+    const branches = selected.length > 0 ? await api.listBranches(selected) : [];
+    set({ repos, workspaces, aliases, selectedRepoIds: selected, branches });
+  },
+
+  refreshDashboard: async () => {
+    const q = get().buildQuery();
+    if (q.repoIds.length === 0) {
+      set({ dashboard: null });
+      return;
+    }
+    set({ loadingDashboard: true });
+    try {
+      const dashboard = await api.getDashboard(q);
+      set({ dashboard, loadingDashboard: false });
+    } catch (err) {
+      set({ loadingDashboard: false, toast: String(err) });
+    }
+  },
+
+  toggleRepoSelection: (repoId) => {
+    const cur = get().selectedRepoIds;
+    const next = cur.includes(repoId) ? cur.filter((id) => id !== repoId) : [...cur, repoId];
+    set({ selectedRepoIds: next, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    if (next.length > 0) {
+      void api.listBranches(next).then((branches) => set({ branches }));
+    } else {
+      set({ branches: [], dashboard: null });
+    }
+    void get().refreshDashboard();
+  },
+
+  selectOnlyRepo: (repoId) => {
+    set({ selectedRepoIds: [repoId], branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    void api.listBranches([repoId]).then((branches) => set({ branches }));
+    void get().refreshDashboard();
+  },
+
+  selectWorkspace: (ws) => {
+    set({ selectedRepoIds: ws.repoIds, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    void api.listBranches(ws.repoIds).then((branches) => set({ branches }));
+    void get().refreshDashboard();
+  },
+
+  setBranchFilter: (mode, name = "") => {
+    set({ branchMode: mode, branchName: name });
+    void get().refreshDashboard();
+  },
+
+  setPeriodPreset: (preset) => {
+    const maxTs = get().dashboard?.maxTimestamp ?? Math.floor(Date.now() / 1000);
+    const { fromUnix, toUnix } = computePeriodBounds(preset, maxTs);
+    set({ periodPreset: preset, fromUnix, toUnix });
+    void get().refreshDashboard();
+  },
+
+  setBrushRange: (fromUnix, toUnix) => {
+    set({ periodPreset: fromUnix === null && toUnix === null ? "all" : "custom", fromUnix, toUnix });
+    void get().refreshDashboard();
+  },
+
+  setMetric: (metric) => {
+    set({ metric });
+    void get().refreshDashboard();
+  },
+
+  setExcludeMerges: (excludeMerges) => {
+    set({ excludeMerges });
+    void get().refreshDashboard();
+  },
+
+  setNoiseFilterEnabled: (noiseFilterEnabled) => {
+    set({ noiseFilterEnabled });
+    void get().refreshDashboard();
+  },
+
+  setHideNoiseOnlyCommits: (hideNoiseOnlyCommits) => {
+    set({ hideNoiseOnlyCommits });
+    void get().refreshDashboard();
+  },
+
+  setSearchAuthor: (searchAuthor) => {
+    set({ searchAuthor });
+    void get().refreshDashboard();
+  },
+
+  setActiveAuthorKey: (activeAuthorKey) => set({ activeAuthorKey }),
+  setToast: (toast) => set({ toast }),
+
+  handleSyncProgress: (p) => {
+    set((state) => ({ syncProgress: { ...state.syncProgress, [p.repoId]: p } }));
+    if (p.stage === "done" || p.stage === "error" || p.stage === "cancelled") {
+      void get().refreshRepos().then(() => get().refreshDashboard());
+    }
+  },
+}));

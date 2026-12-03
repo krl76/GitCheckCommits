@@ -1,0 +1,188 @@
+export interface GitStatus {
+  available: boolean;
+  version: string;
+  binaryPath: string;
+}
+
+export interface Repository {
+  id: number;
+  name: string;
+  sourceType: "local" | "remote";
+  sourceLocation: string;
+  cachePath: string;
+  defaultBranch: string;
+  hasToken: boolean;
+  lastSyncedAt: number | null;
+  lastError: string;
+  createdAt: number;
+}
+
+export interface SyncProgress {
+  repoId: number;
+  stage: "cloning" | "fetching" | "indexing" | "done" | "error" | "cancelled";
+  processedCommits: number;
+  message: string;
+}
+
+export interface Workspace {
+  id: number;
+  name: string;
+  repoIds: number[];
+  createdAt: number;
+}
+
+export type MetricType = "commits" | "additions" | "deletions";
+export type PeriodPreset = "all" | "30d" | "3m" | "1y" | "custom";
+export type BranchMode = "default" | "all" | "specific";
+
+export interface AnalyticsQuery {
+  repoIds: number[];
+  branchMode: BranchMode;
+  branchName: string;
+  excludeMerges: boolean;
+  fromUnix: number | null;
+  toUnix: number | null;
+  metric: MetricType;
+  granularity: "auto" | "day" | "week" | "month";
+  noiseFilterEnabled: boolean;
+  hideNoiseOnlyCommits: boolean;
+  searchAuthor: string;
+}
+
+export interface TimeBucket {
+  timestamp: number;
+  commits: number;
+  additions: number;
+  deletions: number;
+}
+
+export interface RepoContribution {
+  repoId: number;
+  repoName: string;
+  commits: number;
+  additions: number;
+  deletions: number;
+}
+
+export interface ContributorSummary {
+  key: string;
+  groupId: number;
+  rank: number;
+  displayName: string;
+  primaryEmail: string;
+  avatarColor: string;
+  commits: number;
+  additions: number;
+  deletions: number;
+  series: number[];
+  repoBreakdown: RepoContribution[];
+}
+
+export interface NoiseImpactSummary {
+  excludedFiles: number;
+  excludedAdditions: number;
+  excludedDeletions: number;
+  activeRulesCount: number;
+}
+
+export interface DashboardResponse {
+  resolvedGranularity: string;
+  minTimestamp: number;
+  maxTimestamp: number;
+  windowStart: number;
+  windowEnd: number;
+  totalCommits: number;
+  totalAdditions: number;
+  totalDeletions: number;
+  fullTimeline: TimeBucket[];
+  windowBuckets: TimeBucket[];
+  sharedMaxY: number;
+  contributors: ContributorSummary[];
+  noiseImpact: NoiseImpactSummary;
+}
+
+export interface CommitFileDetail {
+  filePath: string;
+  extension: string;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+  isNoisy: boolean;
+}
+
+export interface CommitDetail {
+  repoId: number;
+  repoName: string;
+  sha: string;
+  shortSha: string;
+  authoredAt: number;
+  subject: string;
+  isMerge: boolean;
+  additions: number;
+  deletions: number;
+  files: CommitFileDetail[];
+}
+
+export interface PathStat {
+  path: string;
+  commits: number;
+  additions: number;
+  deletions: number;
+}
+
+export interface LanguageStat {
+  extension: string;
+  language: string;
+  commits: number;
+  additions: number;
+  deletions: number;
+  percentage: number;
+}
+
+export interface ContributorDetailResponse {
+  summary: ContributorSummary;
+  commits: CommitDetail[];
+  topDirectories: PathStat[];
+  topFiles: PathStat[];
+  languages: LanguageStat[];
+}
+
+export interface AliasGroup {
+  id: number;
+  canonicalName: string;
+  canonicalEmail: string;
+  avatarColor: string;
+  memberEmails: string[];
+}
+
+export interface RawAuthorIdentity {
+  emailNorm: string;
+  latestName: string;
+  commitCount: number;
+}
+
+export interface DuplicateSuggestion {
+  reason: string;
+  suggestedName: string;
+  emails: string[];
+}
+
+export interface AliasState {
+  groups: AliasGroup[];
+  ungrouped: RawAuthorIdentity[];
+  suggestions: DuplicateSuggestion[];
+}
+
+export interface NoiseRule {
+  id: number;
+  pattern: string;
+  category: string;
+  enabled: boolean;
+  isPreset: boolean;
+}
+
+export interface AppSettings {
+  theme: "dark" | "light";
+  avatarsOnlineEnabled: boolean;
+  gitBinaryPath: string;
+}
