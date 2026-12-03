@@ -17,6 +17,7 @@
 [Installation](#installation) •
 [Usage Guide](#usage-guide) •
 [FAQ](#faq) •
+[Support the Project](#support-the-project) •
 [Architecture](#architecture) •
 [Security & Privacy](#security--privacy) •
 [Build from Source](#building-from-source) •
@@ -110,6 +111,19 @@ Under your OS user config directory (`os.UserConfigDir()/GitCheckCommits/`):
 
 GitCheckCommits uses **Wails v2** (Go backend + native OS WebView2/WebKit) instead of bundling an entire Chromium browser and Node.js runtime like Electron.
 </details>
+
+---
+
+## Support the Project
+
+**GitCheckCommits** is 100% free and open-source. If this tool saves you time inspecting repository activity and you'd like to support ongoing development, cross-platform builds, and future features, voluntary crypto donations are warmly appreciated:
+
+| Network / Asset | Wallet Address |
+| --- | --- |
+| **USDT (TRC-20) / TRX** | `TAptNkqTNKFEdSrQs1h95PRCKcUWHnxuy2` |
+| **TON / USDT (TON)** | `UQB0h_Gs3HIf4EeXoZ-GnGuSddBvXbDjEMRC2-UjHy3uSwde` |
+
+Every star, bug report, pull request, or donation helps keep this project alive and improving!
 
 ---
 
