@@ -11,6 +11,10 @@ export function ContributorDrawer() {
   const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, dashboard, setToast } = useAppStore();
   const [tab, setTab] = useState<"commits" | "files" | "languages">("commits");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState<{ authorKey: string | null; text: string }>({
+    authorKey: null,
+    text: "",
+  });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [detail, setDetail] = useState<ContributorDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -21,10 +25,21 @@ export function ContributorDrawer() {
   useEffect(() => {
     setTab("commits");
     setSearch("");
+    setDebouncedSearch({ authorKey: activeAuthorKey, text: "" });
     setExpanded({});
     setDetail(null);
     setError(null);
   }, [activeAuthorKey]);
+
+  useEffect(() => {
+    if (!activeAuthorKey) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch({ authorKey: activeAuthorKey, text: search });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [activeAuthorKey, search]);
+
+  const effectiveSearch = debouncedSearch.authorKey === activeAuthorKey ? debouncedSearch.text : "";
 
   useEffect(() => {
     if (!activeAuthorKey) {
@@ -36,7 +51,7 @@ export function ContributorDrawer() {
     setLoading(true);
     setError(null);
     api
-      .getContributorDetail({ ...buildQuery(), authorKey: activeAuthorKey, searchText: search })
+      .getContributorDetail({ ...buildQuery(), authorKey: activeAuthorKey, searchText: effectiveSearch })
       .then((res) => {
         if (!cancelled) {
           setDetail(res);
@@ -54,7 +69,7 @@ export function ContributorDrawer() {
     return () => {
       cancelled = true;
     };
-  }, [activeAuthorKey, search, dashboard, buildQuery, setToast]);
+  }, [activeAuthorKey, effectiveSearch, dashboard, buildQuery, setToast]);
 
   if (!activeAuthorKey) return null;
 
@@ -124,6 +139,18 @@ export function ContributorDrawer() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {tab === "commits" && (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-[var(--text-muted)]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search commit message or SHA..."
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)]"
+              />
+            </div>
+          )}
+
           {loading && <div className="text-xs text-[var(--text-muted)]">Loading...</div>}
 
           {!loading && error && (
@@ -133,19 +160,8 @@ export function ContributorDrawer() {
           )}
 
           {!loading && detail && tab === "commits" && (
-            <div className="space-y-3">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-[var(--text-muted)]" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search commit message or SHA..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)]"
-                />
-              </div>
-
-              <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-md">
-                {detail.commits.map((c) => {
+            <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-md">
+              {detail.commits.map((c) => {
                   const key = `${c.repoId}:${c.sha}`;
                   const isOpen = !!expanded[key];
                   return (
@@ -193,7 +209,6 @@ export function ContributorDrawer() {
                     </div>
                   );
                 })}
-              </div>
             </div>
           )}
 

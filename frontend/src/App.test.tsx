@@ -21,9 +21,20 @@ vi.mock("./components/charts/LanguageChart", () => ({
 }));
 
 import { api } from "./api/client";
+import type { ContributorDetailResponse } from "./api/types";
 import { useAppStore } from "./store/useAppStore";
 import { App } from "./App";
 import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
+
+function deferred<T>() {
+  let resolve!: (val: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 describe("App empty state and banners", () => {
   beforeEach(() => {
@@ -154,5 +165,92 @@ describe("ContributorDrawer", () => {
     expect(await screen.findByText("Failed to load contributor")).toBeTruthy();
     expect(screen.getByText(/sqlite query failed/)).toBeTruthy();
     expect(useAppStore.getState().toast).toContain("sqlite query failed");
+  });
+
+  it("keeps the same commit search input mounted and focused across debounced re-fetches", async () => {
+    vi.useFakeTimers();
+    try {
+      const makeDetail = (subjects: string[]): ContributorDetailResponse => ({
+        summary: {
+          key: "alice@example.com",
+          groupId: 0,
+          rank: 1,
+          displayName: "Alice",
+          primaryEmail: "alice@example.com",
+          avatarColor: "#1f6feb",
+          commits: subjects.length,
+          additions: 100,
+          deletions: 20,
+          series: [],
+          repoBreakdown: [],
+        },
+        commits: subjects.map((subject, i) => ({
+          repoId: 1,
+          repoName: "repo",
+          sha: `abc000${i}`,
+          shortSha: `abc000${i}`,
+          authoredAt: 1700000000 + i,
+          subject,
+          isMerge: false,
+          additions: 10,
+          deletions: 2,
+          files: [],
+        })),
+        topDirectories: [],
+        topFiles: [],
+        languages: [],
+      });
+
+      vi.mocked(api.getContributorDetail).mockResolvedValueOnce(makeDetail(["Initial commit"]));
+
+      useAppStore.setState({ activeAuthorKey: "alice@example.com" });
+      render(<ContributorDrawer />);
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("Initial commit")).toBeTruthy();
+
+      const inputEl = screen.getByPlaceholderText("Search commit message or SHA...") as HTMLInputElement;
+      inputEl.focus();
+      expect(document.activeElement).toBe(inputEl);
+
+      const pendingSearch = deferred<ContributorDetailResponse>();
+      vi.mocked(api.getContributorDetail).mockReturnValueOnce(pendingSearch.promise);
+
+      fireEvent.change(inputEl, { target: { value: "f" } });
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(api.getContributorDetail).toHaveBeenCalledTimes(1);
+
+      fireEvent.change(inputEl, { target: { value: "fix" } });
+      act(() => {
+        vi.advanceTimersByTime(150);
+      });
+
+      expect(api.getContributorDetail).toHaveBeenCalledTimes(2);
+      expect(api.getContributorDetail).toHaveBeenLastCalledWith(
+        expect.objectContaining({ authorKey: "alice@example.com", searchText: "fix" })
+      );
+
+      // Input stays mounted and focused while loading is active
+      expect(screen.getByText("Loading...")).toBeTruthy();
+      expect(screen.getByPlaceholderText("Search commit message or SHA...")).toBe(inputEl);
+      expect(document.activeElement).toBe(inputEl);
+
+      await act(async () => {
+        pendingSearch.resolve(makeDetail(["Fix search focus bug"]));
+        await Promise.resolve();
+      });
+
+      expect(screen.queryByText("Loading...")).toBeNull();
+      expect(screen.getByText("Fix search focus bug")).toBeTruthy();
+      expect(screen.getByPlaceholderText("Search commit message or SHA...")).toBe(inputEl);
+      expect(document.activeElement).toBe(inputEl);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
