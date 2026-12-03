@@ -11,6 +11,8 @@ export interface Repository {
   sourceLocation: string;
   cachePath: string;
   defaultBranch: string;
+  ownerName?: string;
+  ownerAvatarUrl?: string;
   hasToken: boolean;
   lastSyncedAt: number | null;
   lastError: string;
@@ -71,6 +73,7 @@ export interface ContributorSummary {
   displayName: string;
   primaryEmail: string;
   avatarColor: string;
+  avatarCandidates?: string[];
   commits: number;
   additions: number;
   deletions: number;

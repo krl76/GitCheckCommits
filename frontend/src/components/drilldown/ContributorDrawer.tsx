@@ -3,7 +3,8 @@ import { X, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { api } from "../../api/client";
 import type { ContributorDetailResponse } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
-import { formatCount, formatShortDate, getInitials } from "../../utils/format";
+import { formatCount, formatShortDate } from "../../utils/format";
+import { AuthorAvatar } from "../common/AuthorAvatar";
 import { LanguageChart } from "../charts/LanguageChart";
 import { useEscapeKey } from "../modals/useEscapeKey";
 
@@ -82,12 +83,14 @@ export function ContributorDrawer() {
         <div className="p-4 border-b border-[var(--border-default)] flex items-start justify-between gap-3">
           {detail ? (
             <div className="flex items-center gap-3">
-              <div
-                style={{ backgroundColor: detail.summary.avatarColor }}
-                className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm"
-              >
-                {getInitials(detail.summary.displayName)}
-              </div>
+              <AuthorAvatar
+                displayName={detail.summary.displayName}
+                avatarColor={detail.summary.avatarColor}
+                candidates={detail.summary.avatarCandidates}
+                onlineEnabled={settings.avatarsOnlineEnabled}
+                sizeClass="w-10 h-10"
+                textSizeClass="text-sm"
+              />
               <div>
                 <h2 className="text-base font-semibold">{detail.summary.displayName}</h2>
                 <div className="text-xs text-[var(--text-muted)]">{detail.summary.primaryEmail}</div>

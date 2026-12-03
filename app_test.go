@@ -313,13 +313,13 @@ func TestAppSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSettings default: %v", err)
 	}
-	if def.Theme != "dark" || def.AvatarsOnlineEnabled || def.GitBinaryPath != "" {
+	if def.Theme != "dark" || !def.AvatarsOnlineEnabled || def.GitBinaryPath != "" {
 		t.Fatalf("unexpected default settings: %+v", def)
 	}
 
 	want := AppSettings{
 		Theme:                "light",
-		AvatarsOnlineEnabled: true,
+		AvatarsOnlineEnabled: false,
 		GitBinaryPath:        "git",
 	}
 	if err := app.SaveSettings(want); err != nil {

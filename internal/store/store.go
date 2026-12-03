@@ -30,11 +30,48 @@ func Open(dsn string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{db: db}
+	if err := s.migrateColumns(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := s.seedDefaults(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+func (s *Store) migrateColumns(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `PRAGMA table_info(repositories)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	existing := make(map[string]bool)
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		existing[strings.ToLower(name)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !existing["owner_name"] {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE repositories ADD COLUMN owner_name TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	if !existing["owner_avatar_url"] {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE repositories ADD COLUMN owner_avatar_url TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -51,7 +88,7 @@ func (s *Store) seedDefaults(ctx context.Context) error {
 	}
 	defaults := map[string]string{
 		"theme":                  "dark",
-		"avatars_online_enabled": "false",
+		"avatars_online_enabled": "true",
 		"git_binary_path":        "",
 	}
 	for k, v := range defaults {
@@ -68,9 +105,9 @@ func (s *Store) CreateRepo(ctx context.Context, r Repository) (Repository, error
 		r.CreatedAt = now
 	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO repositories(name, source_type, source_location, cache_path, default_branch, has_token, last_synced_at, last_error, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.Name, r.SourceType, r.SourceLocation, r.CachePath, r.DefaultBranch, boolToInt(r.HasToken), r.LastSyncedAt, r.LastError, r.CreatedAt,
+		INSERT INTO repositories(name, source_type, source_location, cache_path, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.Name, r.SourceType, r.SourceLocation, r.CachePath, r.DefaultBranch, r.OwnerName, r.OwnerAvatarURL, boolToInt(r.HasToken), r.LastSyncedAt, r.LastError, r.CreatedAt,
 	)
 	if err != nil {
 		return Repository{}, err
@@ -81,14 +118,14 @@ func (s *Store) CreateRepo(ctx context.Context, r Repository) (Repository, error
 
 func (s *Store) GetRepo(ctx context.Context, id int64) (Repository, error) {
 	row := s.db.QueryRowContext(ctx, `
-		SELECT id, name, source_type, source_location, cache_path, default_branch, has_token, last_synced_at, last_error, created_at
+		SELECT id, name, source_type, source_location, cache_path, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at
 		FROM repositories WHERE id = ?`, id)
 	return scanRepo(row)
 }
 
 func (s *Store) ListRepos(ctx context.Context) ([]Repository, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, source_type, source_location, cache_path, default_branch, has_token, last_synced_at, last_error, created_at
+		SELECT id, name, source_type, source_location, cache_path, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at
 		FROM repositories ORDER BY name COLLATE NOCASE ASC`)
 	if err != nil {
 		return nil, err
@@ -117,6 +154,13 @@ func (s *Store) UpdateRepoSyncState(ctx context.Context, id int64, defaultBranch
 		UPDATE repositories SET default_branch = COALESCE(NULLIF(?, ''), default_branch),
 		last_synced_at = COALESCE(?, last_synced_at), last_error = ?
 		WHERE id = ?`, defaultBranch, syncedAt, lastErr, id)
+	return err
+}
+
+func (s *Store) UpdateRepoOwner(ctx context.Context, id int64, ownerName, ownerAvatarURL string) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE repositories SET owner_name = ?, owner_avatar_url = ? WHERE id = ?`,
+		ownerName, ownerAvatarURL, id)
 	return err
 }
 
@@ -661,7 +705,7 @@ func scanRepo(r rowScanner) (Repository, error) {
 	var repo Repository
 	var hasTok int
 	var synced sql.NullInt64
-	if err := r.Scan(&repo.ID, &repo.Name, &repo.SourceType, &repo.SourceLocation, &repo.CachePath, &repo.DefaultBranch, &hasTok, &synced, &repo.LastError, &repo.CreatedAt); err != nil {
+	if err := r.Scan(&repo.ID, &repo.Name, &repo.SourceType, &repo.SourceLocation, &repo.CachePath, &repo.DefaultBranch, &repo.OwnerName, &repo.OwnerAvatarURL, &hasTok, &synced, &repo.LastError, &repo.CreatedAt); err != nil {
 		return Repository{}, err
 	}
 	repo.HasToken = hasTok == 1

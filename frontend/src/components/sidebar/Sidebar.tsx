@@ -15,6 +15,7 @@ import {
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
 import { formatRelativeSync } from "../../utils/format";
+import { RepoOwnerIcon } from "../common/AuthorAvatar";
 
 interface SidebarProps {
   onOpenAddRemote: () => void;
@@ -34,6 +35,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     selectedRepoIds,
     workspaces,
     aliases,
+    settings,
     syncProgress,
     toggleRepoSelection,
     selectWorkspace,
@@ -202,9 +204,17 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                   onChange={() => toggleRepoSelection(r.id)}
                   className="accent-[#1f6feb] rounded"
                 />
+                <RepoOwnerIcon
+                  ownerName={r.ownerName}
+                  ownerAvatarUrl={r.ownerAvatarUrl}
+                  onlineEnabled={settings.avatarsOnlineEnabled}
+                />
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium truncate">{r.name}</div>
+                  <div className="text-xs font-medium truncate" title={r.ownerName ? `${r.ownerName}/${r.name}` : r.name}>
+                    {r.name}
+                  </div>
                   <div className="text-[10px] text-[var(--text-muted)] truncate">
+                    {r.ownerName ? `${r.ownerName} • ` : ""}
                     {r.sourceType === "remote" ? "Remote" : "Local"} • {formatRelativeSync(r.lastSyncedAt)}
                   </div>
                 </div>

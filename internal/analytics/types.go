@@ -30,17 +30,18 @@ type RepoContribution struct {
 }
 
 type ContributorSummary struct {
-	Key           string             `json:"key"`
-	GroupID       int64              `json:"groupId"`
-	Rank          int                `json:"rank"`
-	DisplayName   string             `json:"displayName"`
-	PrimaryEmail  string             `json:"primaryEmail"`
-	AvatarColor   string             `json:"avatarColor"`
-	Commits       int                `json:"commits"`
-	Additions     int                `json:"additions"`
-	Deletions     int                `json:"deletions"`
-	Series        []int              `json:"series"` // aligned 1:1 with DashboardResponse.WindowBuckets
-	RepoBreakdown []RepoContribution `json:"repoBreakdown"`
+	Key              string             `json:"key"`
+	GroupID          int64              `json:"groupId"`
+	Rank             int                `json:"rank"`
+	DisplayName      string             `json:"displayName"`
+	PrimaryEmail     string             `json:"primaryEmail"`
+	AvatarColor      string             `json:"avatarColor"`
+	AvatarCandidates []string           `json:"avatarCandidates"`
+	Commits          int                `json:"commits"`
+	Additions        int                `json:"additions"`
+	Deletions        int                `json:"deletions"`
+	Series           []int              `json:"series"` // aligned 1:1 with DashboardResponse.WindowBuckets
+	RepoBreakdown    []RepoContribution `json:"repoBreakdown"`
 }
 
 type NoiseImpactSummary struct {

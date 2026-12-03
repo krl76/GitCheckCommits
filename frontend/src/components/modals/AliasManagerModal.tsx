@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { X, Trash2, GitMerge } from "lucide-react";
+import { X, Trash2, GitMerge, Pencil, Check } from "lucide-react";
 import { api } from "../../api/client";
-import type { AliasState } from "../../api/types";
+import type { AliasGroup, AliasState } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
 import { useEscapeKey } from "./useEscapeKey";
 
@@ -9,6 +9,8 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
   const [state, setState] = useState<AliasState | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [canonicalName, setCanonicalName] = useState("");
+  const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
+  const [editingName, setEditingName] = useState("");
   const { selectedRepoIds, refreshRepos, refreshDashboard, setToast } = useAppStore();
 
   useEscapeKey(open, onClose);
@@ -21,7 +23,13 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSelected([]);
+      setCanonicalName("");
+      setEditingGroupId(null);
+      setEditingName("");
+      return;
+    }
     let cancelled = false;
     api
       .listAliases()
@@ -38,18 +46,53 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
 
   if (!open) return null;
 
+  const pickBestName = (emails: string[]): string => {
+    if (!state) return emails[0] ?? "";
+    const matched = state.ungrouped
+      .filter((u) => emails.includes(u.emailNorm))
+      .sort((a, b) => b.commitCount - a.commitCount);
+    const named = matched.find((u) => u.latestName.trim() !== "" && !u.latestName.includes("@"));
+    return named?.latestName.trim() || matched[0]?.latestName.trim() || emails[0] || "";
+  };
+
+  const pickBestEmail = (emails: string[]): string => {
+    if (!state) return emails[0] ?? "";
+    const matched = state.ungrouped
+      .filter((u) => emails.includes(u.emailNorm))
+      .sort((a, b) => b.commitCount - a.commitCount);
+    return matched[0]?.emailNorm || emails[0] || "";
+  };
+
   const mergeEmails = async (name: string, emails: string[]) => {
     if (emails.length < 2) return;
+    const resolvedName = name.trim() || pickBestName(emails);
+    const resolvedEmail = pickBestEmail(emails);
     try {
       await api.saveAliasGroup({
         id: 0,
-        canonicalName: name || emails[0],
-        canonicalEmail: emails[0],
+        canonicalName: resolvedName,
+        canonicalEmail: resolvedEmail,
         avatarColor: "",
         memberEmails: emails,
       });
       setSelected([]);
       setCanonicalName("");
+      await reload();
+    } catch (err) {
+      setToast(String(err));
+    }
+  };
+
+  const handleRenameGroup = async (group: AliasGroup) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) return;
+    try {
+      await api.saveAliasGroup({
+        ...group,
+        canonicalName: trimmed,
+      });
+      setEditingGroupId(null);
+      setEditingName("");
       await reload();
     } catch (err) {
       setToast(String(err));
@@ -120,21 +163,74 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
           {state && state.groups.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-semibold">Merged Groups ({state.groups.length})</h3>
-              {state.groups.map((g) => (
-                <div key={g.id} className="p-2.5 rounded border border-[var(--border-default)] flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-medium">{g.canonicalName}</div>
-                    <div className="font-mono text-[11px] text-[var(--text-muted)]">{g.memberEmails.join(", ")}</div>
+              {state.groups.map((g) => {
+                const isEditing = editingGroupId === g.id;
+                return (
+                  <div key={g.id} className="p-2.5 rounded border border-[var(--border-default)] flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      {isEditing ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void handleRenameGroup(g);
+                          }}
+                          className="flex items-center gap-1.5 mb-1"
+                        >
+                          <input
+                            autoFocus
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            placeholder="Display name"
+                            className="flex-1 px-2 py-1 text-xs rounded bg-[var(--bg-canvas)] border border-[#1f6feb]"
+                          />
+                          <button
+                            type="submit"
+                            title="Save name"
+                            className="p-1 rounded bg-[#238636] text-white"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingGroupId(null);
+                              setEditingName("");
+                            }}
+                            title="Cancel rename"
+                            className="p-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="font-medium truncate">{g.canonicalName}</div>
+                      )}
+                      <div className="font-mono text-[11px] text-[var(--text-muted)] break-all">{g.memberEmails.join(", ")}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {!isEditing && (
+                        <button
+                          onClick={() => {
+                            setEditingGroupId(g.id);
+                            setEditingName(g.canonicalName);
+                          }}
+                          className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                          title="Rename group"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => void handleDeleteGroup(g.id)}
+                        className="p-1.5 rounded text-[#f85149] hover:bg-[var(--bg-elevated)]"
+                        title="Unmerge group"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => void handleDeleteGroup(g.id)}
-                    className="p-1.5 rounded text-[#f85149] hover:bg-[var(--bg-elevated)]"
-                    title="Unmerge group"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -146,7 +242,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                   <input
                     value={canonicalName}
                     onChange={(e) => setCanonicalName(e.target.value)}
-                    placeholder="Canonical display name"
+                    placeholder={`Canonical display name (default: ${pickBestName(selected)})`}
                     className="flex-1 px-2.5 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
                   />
                   <button

@@ -1,9 +1,13 @@
 import { Download, Filter } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import type { MetricType, PeriodPreset } from "../../api/types";
+import { RepoOwnerIcon } from "../common/AuthorAvatar";
 
 export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () => void; onOpenNoise: () => void }) {
   const {
+    repos,
+    selectedRepoIds,
+    settings,
     branches,
     branchMode,
     branchName,
@@ -19,6 +23,9 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
     setNoiseFilterEnabled,
   } = useAppStore();
 
+  const selectedRepos = repos.filter((r) => selectedRepoIds.includes(r.id));
+  const singleRepo = selectedRepos.length === 1 ? selectedRepos[0] : null;
+
   const granLabel =
     dashboard?.resolvedGranularity === "day"
       ? "day"
@@ -30,7 +37,34 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
   return (
     <header className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[var(--border-default)]">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Contributors</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Contributors</h1>
+          {singleRepo && (
+            <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs border border-[var(--border-default)] bg-[var(--bg-surface)]">
+              <RepoOwnerIcon
+                ownerName={singleRepo.ownerName}
+                ownerAvatarUrl={singleRepo.ownerAvatarUrl}
+                onlineEnabled={settings.avatarsOnlineEnabled}
+                sizeClass="w-4 h-4"
+              />
+              <span className="font-medium">
+                {singleRepo.ownerName ? (
+                  <>
+                    <span className="text-[var(--text-muted)]">{singleRepo.ownerName} / </span>
+                    {singleRepo.name}
+                  </>
+                ) : (
+                  singleRepo.name
+                )}
+              </span>
+            </span>
+          )}
+          {selectedRepos.length > 1 && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
+              {selectedRepos.length} repositories selected
+            </span>
+          )}
+        </div>
         <p className="text-xs text-[var(--text-muted)] mt-1">
           Contributions per {granLabel} to {branchLabel}
           {excludeMerges ? ", excluding merge commits" : ", including merge commits"}

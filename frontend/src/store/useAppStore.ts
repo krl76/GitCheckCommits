@@ -91,7 +91,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   return {
   gitStatus: null,
-  settings: { theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" },
+  settings: { theme: "dark", avatarsOnlineEnabled: true, gitBinaryPath: "" },
   repos: [],
   selectedRepoIds: [],
   workspaces: [],

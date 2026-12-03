@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS repositories (
     source_location  TEXT NOT NULL UNIQUE,
     cache_path       TEXT NOT NULL,
     default_branch   TEXT NOT NULL DEFAULT '',
+    owner_name       TEXT NOT NULL DEFAULT '',
+    owner_avatar_url TEXT NOT NULL DEFAULT '',
     has_token        INTEGER NOT NULL DEFAULT 0,
     last_synced_at   INTEGER,
     last_error       TEXT NOT NULL DEFAULT '',

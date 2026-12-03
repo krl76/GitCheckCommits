@@ -107,6 +107,7 @@ func (a *App) startup(ctx context.Context) {
 			a.emitEvent("sync:progress", p)
 		}
 	})
+	a.repoMgr.BackfillMissingOwners(ctx)
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -288,7 +289,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 	gitBin, _ := a.store.GetSetting(a.ctx, "git_binary_path")
 	return AppSettings{
 		Theme:                theme,
-		AvatarsOnlineEnabled: avatars == "true",
+		AvatarsOnlineEnabled: avatars != "false",
 		GitBinaryPath:        gitBin,
 	}, nil
 }

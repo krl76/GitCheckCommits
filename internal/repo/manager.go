@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,12 +80,15 @@ func (m *Manager) AddLocal(ctx context.Context, path string, name string) (store
 		name = filepath.Base(abs)
 	}
 	defBranch := m.detectDefaultBranch(ctx, abs)
+	ownerName, ownerAvatar := m.detectRepoOwner(ctx, "local", abs, abs)
 	return m.store.CreateRepo(ctx, store.Repository{
 		Name:           name,
 		SourceType:     "local",
 		SourceLocation: abs,
 		CachePath:      abs,
 		DefaultBranch:  defBranch,
+		OwnerName:      ownerName,
+		OwnerAvatarURL: ownerAvatar,
 	})
 }
 
@@ -102,12 +106,15 @@ func (m *Manager) AddRemote(ctx context.Context, rawURL string, name string, tok
 	}
 	sum := sha256.Sum256([]byte(sanitized))
 	cachePath := filepath.Join(m.cacheRoot, hex.EncodeToString(sum[:8])+".git")
+	ownerName, ownerAvatar := ParseRepoOwner(sanitized)
 
 	repo, err := m.store.CreateRepo(ctx, store.Repository{
 		Name:           name,
 		SourceType:     "remote",
 		SourceLocation: sanitized,
 		CachePath:      cachePath,
+		OwnerName:      ownerName,
+		OwnerAvatarURL: ownerAvatar,
 		HasToken:       token != "",
 	})
 	if err != nil {
@@ -335,6 +342,10 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 		return m.failSync(parentCtx, repoID, ctx, err)
 	}
 
+	if ownerName, ownerAvatar := m.detectRepoOwner(ctx, r.SourceType, r.SourceLocation, r.CachePath); ownerName != "" && (ownerName != r.OwnerName || ownerAvatar != r.OwnerAvatarURL) {
+		_ = m.store.UpdateRepoOwner(parentCtx, repoID, ownerName, ownerAvatar)
+	}
+
 	now := time.Now().Unix()
 	if err := m.store.UpdateRepoSyncState(ctx, repoID, defBranch, &now, "", nil); err != nil {
 		return err
@@ -405,6 +416,75 @@ func (m *Manager) detectDefaultBranch(ctx context.Context, repoPath string) stri
 		}
 	}
 	return ""
+}
+
+// BackfillMissingOwners inspects registered repos with empty OwnerName and fills owner metadata (read-only).
+func (m *Manager) BackfillMissingOwners(ctx context.Context) {
+	repos, err := m.store.ListRepos(ctx)
+	if err != nil {
+		return
+	}
+	for _, r := range repos {
+		if r.OwnerName != "" {
+			continue
+		}
+		if ownerName, ownerAvatar := m.detectRepoOwner(ctx, r.SourceType, r.SourceLocation, r.CachePath); ownerName != "" {
+			_ = m.store.UpdateRepoOwner(ctx, r.ID, ownerName, ownerAvatar)
+		}
+	}
+}
+
+func (m *Manager) detectRepoOwner(ctx context.Context, sourceType, sourceLocation, cachePath string) (string, string) {
+	if sourceType == "remote" {
+		return ParseRepoOwner(sourceLocation)
+	}
+	out, err := m.runner.Run(ctx, cachePath, "", "remote", "get-url", "origin")
+	if err != nil {
+		return "", ""
+	}
+	return ParseRepoOwner(strings.TrimSpace(out))
+}
+
+// ParseRepoOwner extracts the organization/user owner and avatar URL from a Git remote URL.
+func ParseRepoOwner(rawURL string) (owner string, avatarURL string) {
+	s := strings.TrimSpace(rawURL)
+	if s == "" {
+		return "", ""
+	}
+
+	var host, pathPart string
+	if strings.Contains(s, "://") {
+		u, err := url.Parse(s)
+		if err != nil || u.Host == "" {
+			return "", ""
+		}
+		host = strings.ToLower(u.Hostname())
+		pathPart = strings.Trim(u.Path, "/")
+	} else if colon := strings.Index(s, ":"); colon != -1 && !strings.Contains(s[:colon], "/") && !strings.Contains(s[:colon], "\\") {
+		// SCP-style SSH: git@github.com:owner/repo.git
+		hostPart := s[:colon]
+		if at := strings.LastIndex(hostPart, "@"); at != -1 {
+			hostPart = hostPart[at+1:]
+		}
+		host = strings.ToLower(strings.TrimSpace(hostPart))
+		pathPart = strings.Trim(s[colon+1:], "/")
+	} else {
+		return "", ""
+	}
+
+	pathPart = strings.TrimSuffix(pathPart, ".git")
+	segments := strings.Split(pathPart, "/")
+	if len(segments) < 2 {
+		return "", ""
+	}
+	owner = strings.TrimSpace(segments[0])
+	if owner == "" {
+		return "", ""
+	}
+	if host == "github.com" {
+		avatarURL = "https://github.com/" + url.PathEscape(owner) + ".png?size=64"
+	}
+	return owner, avatarURL
 }
 
 func deriveNameFromURL(u string) string {

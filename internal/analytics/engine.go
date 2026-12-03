@@ -153,13 +153,14 @@ func (e *Engine) GetDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 		if !ok {
 			acc = &contribAccum{
 				summary: ContributorSummary{
-					Key:           author.Key,
-					GroupID:       author.GroupID,
-					DisplayName:   author.DisplayName,
-					PrimaryEmail:  author.PrimaryEmail,
-					AvatarColor:   author.AvatarColor,
-					Series:        make([]int, len(winBuckets)),
-					RepoBreakdown: []RepoContribution{},
+					Key:              author.Key,
+					GroupID:          author.GroupID,
+					DisplayName:      author.DisplayName,
+					PrimaryEmail:     author.PrimaryEmail,
+					AvatarColor:      author.AvatarColor,
+					AvatarCandidates: author.AvatarCandidates,
+					Series:           make([]int, len(winBuckets)),
+					RepoBreakdown:    []RepoContribution{},
 				},
 				repos: make(map[int64]*RepoContribution),
 			}
@@ -270,8 +271,9 @@ func (e *Engine) GetContributorDetail(ctx context.Context, q ContributorDetailQu
 
 	searchLower := strings.ToLower(strings.TrimSpace(q.SearchText))
 	summary := ContributorSummary{
-		Series:        []int{},
-		RepoBreakdown: []RepoContribution{},
+		AvatarCandidates: []string{},
+		Series:           []int{},
+		RepoBreakdown:    []RepoContribution{},
 	}
 	repos := make(map[int64]*RepoContribution)
 	dirStats := make(map[string]*PathStat)
@@ -292,13 +294,14 @@ func (e *Engine) GetContributorDetail(ctx context.Context, q ContributorDetailQu
 		}
 		if summary.Key == "" {
 			summary = ContributorSummary{
-				Key:           author.Key,
-				GroupID:       author.GroupID,
-				DisplayName:   author.DisplayName,
-				PrimaryEmail:  author.PrimaryEmail,
-				AvatarColor:   author.AvatarColor,
-				Series:        []int{},
-				RepoBreakdown: []RepoContribution{},
+				Key:              author.Key,
+				GroupID:          author.GroupID,
+				DisplayName:      author.DisplayName,
+				PrimaryEmail:     author.PrimaryEmail,
+				AvatarColor:      author.AvatarColor,
+				AvatarCandidates: author.AvatarCandidates,
+				Series:           []int{},
+				RepoBreakdown:    []RepoContribution{},
 			}
 		}
 		summary.Commits++

@@ -4,7 +4,8 @@ import { MoreHorizontal } from "lucide-react";
 import type { ContributorSummary, MetricType, TimeBucket } from "../../api/types";
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
-import { formatCount, getInitials } from "../../utils/format";
+import { formatCount } from "../../utils/format";
+import { AuthorAvatar } from "../common/AuthorAvatar";
 import { ContributorMiniChart } from "../charts/ContributorMiniChart";
 
 interface Props {
@@ -17,11 +18,6 @@ interface Props {
   multiRepo: boolean;
   onSelect: () => void;
   onMergeAlias: () => void;
-}
-
-function githubAvatarURL(email: string): string | null {
-  const m = email.match(/^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/i);
-  return m ? `https://github.com/${encodeURIComponent(m[1])}.png?size=72` : null;
 }
 
 export function ContributorCard({
@@ -38,7 +34,6 @@ export function ContributorCard({
   const cardRef = useRef<HTMLElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -60,8 +55,6 @@ export function ContributorCard({
     };
   }, [menuOpen]);
 
-  const avatarUrl = avatarsOnline && !imgFailed ? githubAvatarURL(contributor.primaryEmail) : null;
-
   const handleSaveCardPNG = async (e: React.MouseEvent) => {
     e.stopPropagation();
     setMenuOpen(false);
@@ -82,21 +75,12 @@ export function ContributorCard({
     >
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="flex items-center gap-3 min-w-0">
-          {avatarUrl ? (
-            <img
-              src={avatarUrl}
-              alt={contributor.displayName}
-              onError={() => setImgFailed(true)}
-              className="w-9 h-9 rounded-full object-cover shrink-0 border border-[var(--border-default)]"
-            />
-          ) : (
-            <div
-              style={{ backgroundColor: contributor.avatarColor }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
-            >
-              {getInitials(contributor.displayName)}
-            </div>
-          )}
+          <AuthorAvatar
+            displayName={contributor.displayName}
+            avatarColor={contributor.avatarColor}
+            candidates={contributor.avatarCandidates}
+            onlineEnabled={avatarsOnline}
+          />
           <div className="min-w-0">
             <div className="text-sm font-semibold text-[#58a6ff] truncate">{contributor.displayName}</div>
             <div className="text-xs flex flex-wrap items-center gap-2 mt-0.5">

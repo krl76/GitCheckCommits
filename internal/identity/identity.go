@@ -1,8 +1,11 @@
 package identity
 
 import (
+	"crypto/md5"
+	"encoding/hex"
 	"fmt"
 	"hash/fnv"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -17,11 +20,12 @@ var palette = []string{
 
 // ResolvedAuthor represents a canonical author identity after alias resolution.
 type ResolvedAuthor struct {
-	Key          string `json:"key"`
-	DisplayName  string `json:"displayName"`
-	PrimaryEmail string `json:"primaryEmail"`
-	AvatarColor  string `json:"avatarColor"`
-	GroupID      int64  `json:"groupId"`
+	Key              string   `json:"key"`
+	DisplayName      string   `json:"displayName"`
+	PrimaryEmail     string   `json:"primaryEmail"`
+	AvatarColor      string   `json:"avatarColor"`
+	AvatarCandidates []string `json:"avatarCandidates"`
+	GroupID          int64    `json:"groupId"`
 }
 
 // MailmapEntry represents a parsed line from a Git .mailmap file.
@@ -51,12 +55,14 @@ func NewResolver(groups []store.AliasGroup) *Resolver {
 		if color == "" {
 			color = ColorForKey(g.CanonicalEmail)
 		}
+		primaryEmail := strings.ToLower(strings.TrimSpace(g.CanonicalEmail))
 		ra := ResolvedAuthor{
-			Key:          fmt.Sprintf("group:%d", g.ID),
-			DisplayName:  g.CanonicalName,
-			PrimaryEmail: strings.ToLower(strings.TrimSpace(g.CanonicalEmail)),
-			AvatarColor:  color,
-			GroupID:      g.ID,
+			Key:              fmt.Sprintf("group:%d", g.ID),
+			DisplayName:      g.CanonicalName,
+			PrimaryEmail:     primaryEmail,
+			AvatarColor:      color,
+			AvatarCandidates: BuildAvatarCandidates(g.CanonicalName, primaryEmail, g.MemberEmails),
+			GroupID:          g.ID,
 		}
 		for _, m := range g.MemberEmails {
 			r.byEmail[strings.ToLower(strings.TrimSpace(m))] = ra
@@ -78,12 +84,70 @@ func (r *Resolver) Resolve(emailNorm, fallbackName string) ResolvedAuthor {
 		name = norm
 	}
 	return ResolvedAuthor{
-		Key:          "email:" + norm,
-		DisplayName:  name,
-		PrimaryEmail: norm,
-		AvatarColor:  ColorForKey(norm),
-		GroupID:      0,
+		Key:              "email:" + norm,
+		DisplayName:      name,
+		PrimaryEmail:     norm,
+		AvatarColor:      ColorForKey(norm),
+		AvatarCandidates: BuildAvatarCandidates(name, norm, nil),
+		GroupID:          0,
 	}
+}
+
+var (
+	githubNoreplyRe  = regexp.MustCompile(`^(?:(\d+)\+)?([^@]+)@users\.noreply\.github\.com$`)
+	githubUsernameRe = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$`)
+)
+
+// BuildAvatarCandidates produces an ordered, deduplicated list of candidate avatar URLs:
+// 1. GitHub noreply user ID / username across primary & member emails
+// 2. GitHub profile avatar matching displayName (when valid GitHub username syntax)
+// 3. Gravatar MD5 fallback (d=404 so UI cleanly falls back to colored initials)
+func BuildAvatarCandidates(displayName, primaryEmail string, memberEmails []string) []string {
+	out := make([]string, 0, 4)
+	seen := make(map[string]bool)
+	add := func(u string) {
+		if u != "" && !seen[u] {
+			seen[u] = true
+			out = append(out, u)
+		}
+	}
+
+	allEmails := make([]string, 0, 1+len(memberEmails))
+	if e := strings.ToLower(strings.TrimSpace(primaryEmail)); e != "" {
+		allEmails = append(allEmails, e)
+	}
+	for _, m := range memberEmails {
+		if e := strings.ToLower(strings.TrimSpace(m)); e != "" {
+			allEmails = append(allEmails, e)
+		}
+	}
+
+	// 1. GitHub noreply emails (most reliable direct match)
+	for _, e := range allEmails {
+		if m := githubNoreplyRe.FindStringSubmatch(e); len(m) == 3 {
+			if m[1] != "" {
+				add("https://avatars.githubusercontent.com/u/" + m[1] + "?s=80")
+			}
+			add("https://github.com/" + url.PathEscape(m[2]) + ".png?size=80")
+		}
+	}
+
+	// 2. DisplayName as GitHub username (e.g. seaG7, krl76, xAFK-BOTx)
+	name := strings.TrimSpace(displayName)
+	if name != "" && !strings.Contains(name, "@") && githubUsernameRe.MatchString(name) {
+		add("https://github.com/" + url.PathEscape(name) + ".png?size=80")
+	}
+
+	// 3. Gravatar MD5 for non-noreply emails
+	for _, e := range allEmails {
+		if strings.HasSuffix(e, "@users.noreply.github.com") {
+			continue
+		}
+		sum := md5.Sum([]byte(e))
+		add("https://www.gravatar.com/avatar/" + hex.EncodeToString(sum[:]) + "?s=80&d=404")
+	}
+
+	return out
 }
 
 // ColorForKey deterministically selects an avatar color from the palette for a key.

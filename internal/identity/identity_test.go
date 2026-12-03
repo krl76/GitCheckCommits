@@ -83,3 +83,23 @@ func TestSuggestDuplicatesAndResolver(t *testing.T) {
 		t.Fatalf("unexpected fallback resolution: %+v", u)
 	}
 }
+
+func TestBuildAvatarCandidates(t *testing.T) {
+	// Grouped user with noreply + regular email prioritizes noreply GitHub ID/handle, then displayName, then Gravatar.
+	cands := BuildAvatarCandidates("krl76", "krl76@gmail.com", []string{"krl76@gmail.com", "99721154+krl76@users.noreply.github.com"})
+	if len(cands) < 3 {
+		t.Fatalf("expected >= 3 candidates, got %v", cands)
+	}
+	if cands[0] != "https://avatars.githubusercontent.com/u/99721154?s=80" {
+		t.Fatalf("expected noreply numeric ID avatar first, got %q", cands[0])
+	}
+	if cands[1] != "https://github.com/krl76.png?size=80" {
+		t.Fatalf("expected github username avatar second, got %q", cands[1])
+	}
+
+	// Non-noreply user with GitHub-like handle gets github/<handle>.png before Gravatar.
+	sea := BuildAvatarCandidates("seaG7", "neyro.yt@gmail.com", nil)
+	if len(sea) != 2 || sea[0] != "https://github.com/seaG7.png?size=80" {
+		t.Fatalf("unexpected candidates for seaG7: %v", sea)
+	}
+}

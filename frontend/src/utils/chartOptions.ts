@@ -117,7 +117,7 @@ export function buildMiniChartOption(
   return {
     animationDuration: 180,
     backgroundColor: "transparent",
-    grid: { top: 10, left: 8, right: 44, bottom: 26 },
+    grid: { top: 10, left: 28, right: 44, bottom: 26 },
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },

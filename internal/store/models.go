@@ -7,6 +7,8 @@ type Repository struct {
 	SourceLocation string `json:"sourceLocation"`
 	CachePath      string `json:"cachePath"`
 	DefaultBranch  string `json:"defaultBranch"`
+	OwnerName      string `json:"ownerName"`
+	OwnerAvatarURL string `json:"ownerAvatarUrl"`
 	HasToken       bool   `json:"hasToken"`
 	LastSyncedAt   *int64 `json:"lastSyncedAt"`
 	LastError      string `json:"lastError"`

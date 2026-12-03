@@ -576,3 +576,37 @@ func TestCancelConcurrentSyncAndRemoveDuringSync(t *testing.T) {
 		t.Fatalf("expected repo deleted from store, got %d err=%v", len(repos), err)
 	}
 }
+
+func TestParseRepoOwnerAndLocalOriginDetection(t *testing.T) {
+	cases := []struct {
+		url        string
+		wantOwner  string
+		wantAvatar string
+	}{
+		{"https://github.com/krl76/GitCheckCommits.git", "krl76", "https://github.com/krl76.png?size=64"},
+		{"git@github.com:MyOrg/BuyMyTag.git", "MyOrg", "https://github.com/MyOrg.png?size=64"},
+		{"ssh://git@github.com:22/krl76/StarsFish.git", "krl76", "https://github.com/krl76.png?size=64"},
+		{"https://gitlab.com/team-x/backend.git", "team-x", ""},
+		{"/local/path/only", "", ""},
+	}
+	for _, tc := range cases {
+		owner, avatar := ParseRepoOwner(tc.url)
+		if owner != tc.wantOwner || avatar != tc.wantAvatar {
+			t.Errorf("ParseRepoOwner(%q) = (%q, %q), want (%q, %q)", tc.url, owner, avatar, tc.wantOwner, tc.wantAvatar)
+		}
+	}
+
+	ctx := context.Background()
+	mgr, _, runner := setupTestEnv(t)
+	dir := t.TempDir()
+	_, _ = runner.Run(ctx, dir, "", "init", "-b", "main")
+	_, _ = runner.Run(ctx, dir, "", "remote", "add", "origin", "https://github.com/MyOrg/BuyMyTag.git")
+
+	r, err := mgr.AddLocal(ctx, dir, "BuyMyTag")
+	if err != nil {
+		t.Fatalf("AddLocal failed: %v", err)
+	}
+	if r.OwnerName != "MyOrg" || r.OwnerAvatarURL != "https://github.com/MyOrg.png?size=64" {
+		t.Fatalf("unexpected local repo owner metadata: %+v", r)
+	}
+}
