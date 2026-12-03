@@ -1,0 +1,133 @@
+package gitlog
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/krl76/GitCheckCommits/internal/gitexec"
+)
+
+func TestResolveRenamePathAndExtension(t *testing.T) {
+	cases := map[string]string{
+		"cmd/main.go":                 "cmd/main.go",
+		"old.go => new.go":            "new.go",
+		"pkg/{old => new}/service.go": "pkg/new/service.go",
+		"src/{a/b => c}/index.ts":     "src/c/index.ts",
+		"src/{ => sub}/file.py":       "src/sub/file.py",
+		"src/{sub => }/file.py":       "src/file.py",
+	}
+	for in, want := range cases {
+		if got := ResolveRenamePath(in); got != want {
+			t.Errorf("ResolveRenamePath(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	extCases := map[string]string{
+		"main.go":    ".go",
+		"App.TSX":    ".tsx",
+		"Makefile":   "(none)",
+		".gitignore": ".gitignore",
+		"dir/README": "(none)",
+	}
+	for in, want := range extCases {
+		if got := ExtractExtension(in); got != want {
+			t.Errorf("ExtractExtension(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestStreamRepoLogRealGitRepo(t *testing.T) {
+	runner := gitexec.NewRunner("")
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	mustGit := func(args ...string) {
+		t.Helper()
+		if _, err := runner.Run(ctx, dir, "", args...); err != nil {
+			t.Fatalf("git %v failed: %v", args, err)
+		}
+	}
+
+	mustGit("init", "-b", "main")
+	mustGit("config", "user.name", "Alice")
+	mustGit("config", "user.email", "alice@example.com")
+
+	// Commit 1: text + binary file
+	_ = os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "logo.bin"), []byte{0x00, 0x01, 0x02, 0x00, 0xff}, 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "initial commit")
+
+	// Commit 2: rename file
+	mustGit("mv", "main.go", "app.go")
+	mustGit("commit", "-m", "rename main to app")
+
+	// Branch + merge commit
+	mustGit("checkout", "-b", "feat")
+	_ = os.WriteFile(filepath.Join(dir, "feat.ts"), []byte("export const x = 1;\nexport const y = 2;\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "add feat")
+
+	mustGit("checkout", "main")
+	_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("# Hi\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "add readme")
+
+	mustGit("merge", "--no-ff", "feat", "-m", "merge feat")
+
+	var commits []ParsedCommit
+	err := StreamRepoLog(ctx, runner, dir, "--all", func(c ParsedCommit) error {
+		commits = append(commits, c)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("StreamRepoLog failed: %v", err)
+	}
+	if len(commits) != 5 {
+		t.Fatalf("expected 5 commits, got %d", len(commits))
+	}
+
+	var foundMerge, foundBinary, foundRename bool
+	for _, c := range commits {
+		if c.IsMerge && c.ParentCount == 2 {
+			foundMerge = true
+		}
+		for _, f := range c.Files {
+			if f.Path == "logo.bin" && f.IsBinary && f.Additions == 0 && f.Deletions == 0 {
+				foundBinary = true
+			}
+			if c.Subject == "rename main to app" && f.Path == "app.go" && f.Extension == ".go" {
+				foundRename = true
+			}
+		}
+	}
+	if !foundMerge || !foundBinary || !foundRename {
+		t.Fatalf("flags mismatch: merge=%v binary=%v rename=%v", foundMerge, foundBinary, foundRename)
+	}
+}
+
+func TestStreamRepoLogEmptyRepo(t *testing.T) {
+	runner := gitexec.NewRunner("")
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	if _, err := runner.Run(ctx, dir, "", "init"); err != nil {
+		t.Fatalf("git init failed: %v", err)
+	}
+
+	for _, revSpec := range []string{"", "--all"} {
+		var commits []ParsedCommit
+		err := StreamRepoLog(ctx, runner, dir, revSpec, func(c ParsedCommit) error {
+			commits = append(commits, c)
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("StreamRepoLog(revSpec=%q) on empty repo returned error: %v", revSpec, err)
+		}
+		if len(commits) != 0 {
+			t.Fatalf("StreamRepoLog(revSpec=%q) on empty repo returned %d commits, want 0", revSpec, len(commits))
+		}
+	}
+}
