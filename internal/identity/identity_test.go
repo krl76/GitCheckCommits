@@ -103,3 +103,27 @@ func TestBuildAvatarCandidates(t *testing.T) {
 		t.Fatalf("unexpected candidates for seaG7: %v", sea)
 	}
 }
+
+func TestResolverFallsBackWhenCanonicalNameIsEmail(t *testing.T) {
+	res := NewResolver([]store.AliasGroup{
+		{
+			ID:             2,
+			CanonicalName:  "neyro.yt@gmail.com",
+			CanonicalEmail: "neyro.yt@gmail.com",
+			MemberEmails:   []string{"neyro.yt@gmail.com", "141856380+seag7@users.noreply.github.com"},
+		},
+	})
+	got := res.Resolve("neyro.yt@gmail.com", "seaG7")
+	if got.DisplayName != "seaG7" {
+		t.Fatalf("expected fallback DisplayName seaG7 when canonical name is an email, got %q", got.DisplayName)
+	}
+	foundGithub := false
+	for _, u := range got.AvatarCandidates {
+		if u == "https://github.com/seaG7.png?size=80" {
+			foundGithub = true
+		}
+	}
+	if !foundGithub {
+		t.Fatalf("expected github avatar for seaG7 in candidates, got %v", got.AvatarCandidates)
+	}
+}

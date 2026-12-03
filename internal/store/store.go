@@ -38,6 +38,10 @@ func Open(dsn string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := s.repairEmailCanonicalNames(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -518,6 +522,16 @@ func (s *Store) SaveAliasGroup(ctx context.Context, g AliasGroup, source string)
 	}
 	defer tx.Rollback()
 
+	g.CanonicalName = strings.TrimSpace(g.CanonicalName)
+	if (g.CanonicalName == "" || strings.Contains(g.CanonicalName, "@")) && len(cleaned) > 0 {
+		if best := bestAuthorNameForEmails(ctx, tx, cleaned); best != "" {
+			g.CanonicalName = best
+		}
+	}
+	if g.CanonicalName == "" && len(cleaned) > 0 {
+		g.CanonicalName = cleaned[0]
+	}
+
 	if g.ID == 0 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO alias_groups(canonical_name, canonical_email, avatar_color) VALUES (?, ?, ?)`,
 			g.CanonicalName, strings.ToLower(strings.TrimSpace(g.CanonicalEmail)), g.AvatarColor)
@@ -553,6 +567,57 @@ func (s *Store) SaveAliasGroup(ctx context.Context, g AliasGroup, source string)
 func (s *Store) DeleteAliasGroup(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM alias_groups WHERE id = ?`, id)
 	return err
+}
+
+func (s *Store) repairEmailCanonicalNames(ctx context.Context) error {
+	groups, err := s.ListAliasGroups(ctx)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if strings.TrimSpace(g.CanonicalName) != "" && !strings.Contains(g.CanonicalName, "@") {
+			continue
+		}
+		if len(g.MemberEmails) == 0 {
+			continue
+		}
+		if best := bestAuthorNameForEmails(ctx, s.db, g.MemberEmails); best != "" {
+			if _, err := s.db.ExecContext(ctx, `UPDATE alias_groups SET canonical_name = ? WHERE id = ?`, best, g.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+type queryRower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func bestAuthorNameForEmails(ctx context.Context, q queryRower, emails []string) string {
+	if len(emails) == 0 {
+		return ""
+	}
+	ph := make([]string, len(emails))
+	args := make([]any, len(emails))
+	for i, e := range emails {
+		ph[i] = "?"
+		args[i] = strings.ToLower(strings.TrimSpace(e))
+	}
+	var name string
+	err := q.QueryRowContext(ctx, fmt.Sprintf(`
+		SELECT author_name
+		FROM commits
+		WHERE author_email_norm IN (%s)
+		  AND TRIM(author_name) != ''
+		  AND author_name NOT LIKE '%%@%%'
+		GROUP BY author_name
+		ORDER BY COUNT(*) DESC, MAX(authored_at) DESC
+		LIMIT 1`, strings.Join(ph, ",")), args...).Scan(&name)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(name)
 }
 
 func (s *Store) ListNoiseRules(ctx context.Context) ([]NoiseRule, error) {

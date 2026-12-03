@@ -42,14 +42,19 @@ type DuplicateSuggestion struct {
 	Emails        []string `json:"emails"`
 }
 
+type resolvedEntry struct {
+	author  ResolvedAuthor
+	members []string
+}
+
 // Resolver maps raw commit author emails to canonical ResolvedAuthor identities.
 type Resolver struct {
-	byEmail map[string]ResolvedAuthor
+	byEmail map[string]resolvedEntry
 }
 
 // NewResolver builds a Resolver from persisted alias groups.
 func NewResolver(groups []store.AliasGroup) *Resolver {
-	r := &Resolver{byEmail: make(map[string]ResolvedAuthor)}
+	r := &Resolver{byEmail: make(map[string]resolvedEntry)}
 	for _, g := range groups {
 		color := g.AvatarColor
 		if color == "" {
@@ -64,22 +69,30 @@ func NewResolver(groups []store.AliasGroup) *Resolver {
 			AvatarCandidates: BuildAvatarCandidates(g.CanonicalName, primaryEmail, g.MemberEmails),
 			GroupID:          g.ID,
 		}
+		entry := resolvedEntry{author: ra, members: g.MemberEmails}
 		for _, m := range g.MemberEmails {
-			r.byEmail[strings.ToLower(strings.TrimSpace(m))] = ra
+			r.byEmail[strings.ToLower(strings.TrimSpace(m))] = entry
 		}
 	}
 	return r
 }
 
-// Resolve returns the canonical author for emailNorm, falling back to fallbackName if ungrouped.
+// Resolve returns the canonical author for emailNorm, falling back to fallbackName if ungrouped
+// or if a legacy group's CanonicalName was stored as an email address.
 func (r *Resolver) Resolve(emailNorm, fallbackName string) ResolvedAuthor {
 	norm := strings.ToLower(strings.TrimSpace(emailNorm))
+	fb := strings.TrimSpace(fallbackName)
 	if r != nil {
-		if ra, ok := r.byEmail[norm]; ok {
+		if entry, ok := r.byEmail[norm]; ok {
+			ra := entry.author
+			if (strings.TrimSpace(ra.DisplayName) == "" || strings.Contains(ra.DisplayName, "@")) && fb != "" && !strings.Contains(fb, "@") {
+				ra.DisplayName = fb
+				ra.AvatarCandidates = BuildAvatarCandidates(fb, ra.PrimaryEmail, entry.members)
+			}
 			return ra
 		}
 	}
-	name := strings.TrimSpace(fallbackName)
+	name := fb
 	if name == "" {
 		name = norm
 	}

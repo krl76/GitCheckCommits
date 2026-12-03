@@ -262,3 +262,66 @@ func TestStoreSaveAliasGroupRejectsEmptyAndPrunesOrphans(t *testing.T) {
 		t.Fatalf("expected only g2 with 2 members, got %+v", groups)
 	}
 }
+
+func TestStoreResolvesAndRepairsEmailCanonicalNames(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	r, err := st.CreateRepo(ctx, Repository{
+		Name: "demo", SourceType: "local", SourceLocation: "/demo", CachePath: "/demo", DefaultBranch: "main",
+	})
+	if err != nil {
+		t.Fatalf("CreateRepo: %v", err)
+	}
+	err = st.UpsertCommitsBatch(ctx, r.ID, []gitlog.ParsedCommit{
+		{SHA: "c1", AuthorName: "krl76", AuthorEmail: "99721154+krl76@users.noreply.github.com", AuthoredAt: 1700000100, Subject: "a"},
+		{SHA: "c2", AuthorName: "seaG7", AuthorEmail: "neyro.yt@gmail.com", AuthoredAt: 1700000200, Subject: "b"},
+	})
+	if err != nil {
+		t.Fatalf("UpsertCommitsBatch: %v", err)
+	}
+
+	// Saving a group with an email as CanonicalName should automatically pick the real nickname from commits.
+	saved, err := st.SaveAliasGroup(ctx, AliasGroup{
+		CanonicalName:  "neyro.yt@gmail.com",
+		CanonicalEmail: "neyro.yt@gmail.com",
+		MemberEmails:   []string{"neyro.yt@gmail.com", "141856380+seag7@users.noreply.github.com"},
+	}, "manual")
+	if err != nil {
+		t.Fatalf("SaveAliasGroup: %v", err)
+	}
+	if saved.CanonicalName != "seaG7" {
+		t.Fatalf("expected CanonicalName resolved to seaG7, got %q", saved.CanonicalName)
+	}
+
+	// Simulate legacy DB row where canonical_name was stored as an email, then run repairEmailCanonicalNames.
+	res, err := st.db.ExecContext(ctx, `INSERT INTO alias_groups(canonical_name, canonical_email, avatar_color) VALUES (?, ?, '')`,
+		"99721154+krl76@users.noreply.github.com", "99721154+krl76@users.noreply.github.com")
+	if err != nil {
+		t.Fatalf("insert legacy group: %v", err)
+	}
+	gid, _ := res.LastInsertId()
+	_, _ = st.db.ExecContext(ctx, `INSERT INTO alias_members(group_id, match_email_norm, source) VALUES (?, ?, 'manual')`,
+		gid, "99721154+krl76@users.noreply.github.com")
+
+	if err := st.repairEmailCanonicalNames(ctx); err != nil {
+		t.Fatalf("repairEmailCanonicalNames: %v", err)
+	}
+
+	groups, err := st.ListAliasGroups(ctx)
+	if err != nil {
+		t.Fatalf("ListAliasGroups: %v", err)
+	}
+	found := false
+	for _, g := range groups {
+		if g.ID == gid {
+			found = true
+			if g.CanonicalName != "krl76" {
+				t.Fatalf("expected legacy group repaired to krl76, got %q", g.CanonicalName)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("legacy group %d not found", gid)
+	}
+}
