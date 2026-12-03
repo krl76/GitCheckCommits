@@ -1,0 +1,12 @@
+# Build outputs
+build/bin/
+frontend/dist/
+frontend/node_modules/
+frontend/wailsjs/
+
+# Local caches & OS files
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+Thumbs.db
