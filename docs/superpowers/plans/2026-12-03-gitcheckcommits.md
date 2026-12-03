@@ -755,23 +755,29 @@ func (r *Runner) CheckGit(ctx context.Context) GitStatus {
 }
 
 func (r *Runner) prepareCmd(ctx context.Context, dir string, token string, args []string) *exec.Cmd {
-	fullArgs := make([]string, 0, len(args)+4)
-	if token != "" {
-		// Pass Bearer/Basic token strictly in-memory for this invocation via -c http.extraheader
-		encoded := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
-		fullArgs = append(fullArgs, "-c", "http.extraheader=Authorization: Basic "+encoded)
-	}
-	fullArgs = append(fullArgs, args...)
-
-	cmd := exec.CommandContext(ctx, r.binary(), fullArgs...)
+	cmd := exec.CommandContext(ctx, r.binary(), args...)
 	if dir != "" {
 		cmd.Dir = dir
 	}
-	cmd.Env = append(os.Environ(),
+	env := append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0",
 		"GCM_INTERACTIVE=never",
 		"LC_ALL=C",
 	)
+	if token != "" {
+		// Pass token strictly via process environment (Git 2.31+ GIT_CONFIG_*), never in argv or disk.
+		creds := token
+		if !strings.Contains(creds, ":") {
+			creds = "x-access-token:" + token
+		}
+		encoded := base64.StdEncoding.EncodeToString([]byte(creds))
+		env = append(env,
+			"GIT_CONFIG_COUNT=1",
+			"GIT_CONFIG_KEY_0=http.extraheader",
+			"GIT_CONFIG_VALUE_0=Authorization: Basic "+encoded,
+		)
+	}
+	cmd.Env = env
 	return cmd
 }
 
@@ -1057,6 +1063,7 @@ func StreamRepoLog(ctx context.Context, runner *gitexec.Runner, repoPath string,
 		"-M",
 		"--date=unix",
 		"--format=" + logFormat,
+		"--",
 	}
 	sc, err := runner.StartStream(ctx, repoPath, "", args...)
 	if err != nil {
@@ -1205,12 +1212,12 @@ git commit -m "feat: add streaming git log numstat parser with rename and binary
 **Interfaces:**
 - Consumes: `modernc.org/sqlite`, `internal/gitlog.ParsedCommit`.
 - Produces:
-  - Domain structs: `Repository`, `BranchTip`, `CommitRecord`, `CommitFileRecord`, `AliasGroup`, `AliasMember`, `NoiseRule`, `Workspace`
+  - Domain structs: `Repository`, `CommitRecord`, `CommitFileRecord`, `AliasGroup`, `NoiseRule`, `Workspace`, `RawAuthorIdentity`
   - `store.Open(dsn string) (*Store, error)`, `(*Store).Close() error`
   - Repo CRUD: `CreateRepo`, `GetRepo`, `ListRepos`, `UpdateRepoSyncState`, `DeleteRepo`
-  - Ingestion: `UpsertCommitsBatch(ctx, repoID, commits)`, `GetBranchTips(ctx, repoID)`, `ReplaceBranchCommits(ctx, repoID, branchName, headSHA, shas)`, `DeleteMissingBranches(ctx, repoID, activeBranches)`, `PruneOrphanCommits(ctx, repoID)`
-  - Query helpers: `ListBranchNames(ctx, repoIDs)`, `QueryCommitsWithFiles(ctx, repoIDs, branchMode, branchName, excludeMerges, fromUnix, toUnix)`
-  - Alias CRUD: `ListAliasGroups`, `SaveAliasGroup`, `DeleteAliasGroup`, `UpsertMailmapAlias`
+  - Ingestion: `UpsertCommitsBatch(ctx, repoID, commits)`, `GetBranchTips(ctx, repoID)`, `ReplaceBranchCommits(ctx, repoID, branchName, headSHA, shas)`, `AppendBranchCommits(ctx, repoID, branchName, headSHA, newSHAs)`, `DeleteMissingBranches(ctx, repoID, active)`, `PruneOrphanCommits(ctx, repoID)`
+  - Query helpers: `ListBranchNames(ctx, repoIDs)`, `QueryCommitsWithFiles(ctx, repoIDs, branchMode, branchName, excludeMerges, fromUnix, toUnix)`, `ListRawAuthorIdentities(ctx)`
+  - Alias CRUD: `ListAliasGroups`, `SaveAliasGroup`, `DeleteAliasGroup`
   - Noise CRUD: `ListNoiseRules`, `SaveNoiseRules`, `ResetNoiseRulesToDefault`
   - Workspace CRUD: `ListWorkspaces`, `SaveWorkspace`, `DeleteWorkspace`
   - Settings: `GetSetting`, `SetSetting`
@@ -2370,6 +2377,18 @@ func TestRemoteBareCloneAndRemoveCleansCache(t *testing.T) {
 		t.Fatalf("expected 1 commit in bare clone, got %d", len(commits))
 	}
 
+	// Add second commit to originDir and verify bare fetch picks it up!
+	_ = os.WriteFile(filepath.Join(originDir, "hello2.txt"), []byte("hi2\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "remote second")
+	if err := mgr.Sync(ctx, r.ID); err != nil {
+		t.Fatalf("Sync #2 remote failed: %v", err)
+	}
+	commits, _ = st.QueryCommitsWithFiles(ctx, []int64{r.ID}, "default", "", true, nil, nil)
+	if len(commits) != 2 {
+		t.Fatalf("expected 2 commits after bare fetch, got %d", len(commits))
+	}
+
 	if err := mgr.Remove(ctx, r.ID); err != nil {
 		t.Fatalf("Remove failed: %v", err)
 	}
@@ -2574,7 +2593,7 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 			}
 		} else {
 			m.emit(SyncProgress{RepoID: repoID, Stage: "fetching", Message: "Fetching updates..."})
-			if _, err := m.runner.Run(ctx, r.CachePath, token, "fetch", "--all", "--prune", "--tags"); err != nil {
+			if _, err := m.runner.Run(ctx, r.CachePath, token, "fetch", "origin", "+refs/heads/*:refs/heads/*", "--prune"); err != nil {
 				return m.failSync(parentCtx, repoID, ctx, err)
 			}
 		}
@@ -2655,7 +2674,7 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 		}
 
 		// Update branch commit reachability
-		revListOut, err := m.runner.Run(ctx, r.CachePath, "", "rev-list", revRange)
+		revListOut, err := m.runner.Run(ctx, r.CachePath, "", "rev-list", revRange, "--")
 		if err != nil {
 			return m.failSync(parentCtx, repoID, ctx, err)
 		}
@@ -3154,7 +3173,7 @@ git commit -m "feat: add identity alias resolver, mailmap parser, duplicate sugg
 - Produces:
   - `analytics.AnalyticsQuery`, `analytics.DashboardResponse`, `analytics.ContributorSummary`, `analytics.TimeBucket`, `analytics.RepoContribution`
   - `analytics.ContributorDetailQuery`, `analytics.ContributorDetailResponse`, `analytics.CommitDetail`, `analytics.PathStat`, `analytics.LanguageStat`
-  - `analytics.Engine`: `NewEngine(st *store.Store) *Engine`, `GetDashboard(ctx, AnalyticsQuery) (DashboardResponse, error)`, `GetContributorDetail(ctx, ContributorDetailQuery) (ContributorDetailResponse, error)`, `NoiseImpact(ctx, AnalyticsQuery) (NoiseImpactSummary, error)`
+  - `analytics.Engine`: `NewEngine(st *store.Store) *Engine`, `GetDashboard(ctx, AnalyticsQuery) (DashboardResponse, error)`, `GetContributorDetail(ctx, ContributorDetailQuery) (ContributorDetailResponse, error)`
 
 - [ ] **Step 1: Write failing tests covering GitHub Contributors parity, SharedMaxY, dynamic noise filter, aliases, multi-repo, and drill-down**
 
@@ -4638,7 +4657,7 @@ git commit -m "feat: add CSV/JSON exporter and full Wails IPC bindings"
   - `api` typed object wrapping every Go IPC call + `onSyncProgress(cb)`
   - `useAppStore` Zustand hook with `repos`, `selectedRepoIds`, `workspaces`, `filters`, `dashboard`, `syncProgress`, `activeAuthorKey`, actions (`loadInitial`, `refreshDashboard`, `setPeriodPreset`, `setBrushRange`, `toggleRepoSelection`, `selectWorkspace`, etc.)
   - `buildOverviewOption`, `buildMiniChartOption`, `buildLanguageChartOption`
-  - `formatCount`, `formatDateRange`, `getInitials`, `computePeriodBounds`
+  - `formatCount`, `formatShortDate`, `formatAxisMonth`, `formatRelativeSync`, `getInitials`, `computePeriodBounds`
 
 - [ ] **Step 1: Write failing Vitest tests for `format.ts`, `chartOptions.ts`, and `useAppStore.ts`**
 
@@ -4694,6 +4713,15 @@ describe("chartOptions", () => {
 
 Create `frontend/src/store/useAppStore.test.ts`:
 ```ts
+import { vi } from "vitest";
+
+vi.mock("../api/client", () => ({
+  api: {
+    listBranches: vi.fn().mockResolvedValue(["main"]),
+    getDashboard: vi.fn().mockResolvedValue(null),
+  },
+}));
+
 import { useAppStore } from "./useAppStore";
 
 describe("useAppStore", () => {
@@ -5793,13 +5821,25 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
           </div>
           <div className="flex flex-wrap gap-1">
             {workspaces.map((ws) => (
-              <button
+              <span
                 key={ws.id}
-                onClick={() => selectWorkspace(ws)}
-                className="text-xs px-2 py-0.5 rounded-full border border-[var(--border-default)] hover:border-[#58a6ff]"
+                className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-[var(--border-default)] hover:border-[#58a6ff]"
               >
-                {ws.name} ({ws.repoIds.length})
-              </button>
+                <button onClick={() => selectWorkspace(ws)}>
+                  {ws.name} ({ws.repoIds.length})
+                </button>
+                <button
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    await api.deleteWorkspace(ws.id);
+                    await refreshRepos();
+                  }}
+                  title="Delete workspace"
+                  className="text-[var(--text-muted)] hover:text-[#f85149]"
+                >
+                  ×
+                </button>
+              </span>
             ))}
           </div>
         </div>
@@ -5861,8 +5901,21 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                 <div className="mt-1 text-[10px] text-[#58a6ff] truncate">{prog.message}</div>
               )}
               {r.lastError && !busy && (
-                <div className="mt-1 text-[10px] text-[#f85149] truncate" title={r.lastError}>
-                  {r.lastError}
+                <div className="mt-1 flex items-center justify-between gap-1 text-[10px] text-[#f85149]">
+                  <span className="truncate" title={r.lastError}>{r.lastError}</span>
+                  {r.sourceType === "remote" && (
+                    <button
+                      onClick={async () => {
+                        const tok = window.prompt(`Enter Personal Access Token for ${r.name} (leave blank to clear):`);
+                        if (tok === null) return;
+                        await api.updateRemoteToken(r.id, tok.trim());
+                        void api.syncRepo(r.id);
+                      }}
+                      className="shrink-0 underline text-[#58a6ff]"
+                    >
+                      Token
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -6072,9 +6125,9 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
 
 Create `frontend/src/components/dashboard/ContributorCard.tsx`:
 ```tsx
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { toPng } from "html-to-image";
-import { Camera } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import type { ContributorSummary, MetricType, TimeBucket } from "../../api/types";
 import { api } from "../../api/client";
 import { formatCount, getInitials } from "../../utils/format";
@@ -6086,15 +6139,37 @@ interface Props {
   sharedMaxY: number;
   metric: MetricType;
   isDark: boolean;
+  avatarsOnline: boolean;
   multiRepo: boolean;
   onSelect: () => void;
+  onMergeAlias: () => void;
 }
 
-export function ContributorCard({ contributor, buckets, sharedMaxY, metric, isDark, multiRepo, onSelect }: Props) {
+function githubAvatarURL(email: string): string | null {
+  const m = email.match(/^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/i);
+  return m ? `https://github.com/${encodeURIComponent(m[1])}.png?size=72` : null;
+}
+
+export function ContributorCard({
+  contributor,
+  buckets,
+  sharedMaxY,
+  metric,
+  isDark,
+  avatarsOnline,
+  multiRepo,
+  onSelect,
+  onMergeAlias,
+}: Props) {
   const cardRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const avatarUrl = avatarsOnline && !imgFailed ? githubAvatarURL(contributor.primaryEmail) : null;
 
   const handleSaveCardPNG = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    setMenuOpen(false);
     if (!cardRef.current) return;
     const dataUrl = await toPng(cardRef.current, { backgroundColor: isDark ? "#0d1117" : "#ffffff" });
     await api.savePNGFile(`${contributor.displayName.replace(/\s+/g, "_")}.png`, dataUrl);
@@ -6108,12 +6183,21 @@ export function ContributorCard({ contributor, buckets, sharedMaxY, metric, isDa
     >
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div
-            style={{ backgroundColor: contributor.avatarColor }}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
-          >
-            {getInitials(contributor.displayName)}
-          </div>
+          {avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt={contributor.displayName}
+              onError={() => setImgFailed(true)}
+              className="w-9 h-9 rounded-full object-cover shrink-0 border border-[var(--border-default)]"
+            />
+          ) : (
+            <div
+              style={{ backgroundColor: contributor.avatarColor }}
+              className="w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
+            >
+              {getInitials(contributor.displayName)}
+            </div>
+          )}
           <div className="min-w-0">
             <div className="text-sm font-semibold text-[#58a6ff] truncate">{contributor.displayName}</div>
             <div className="text-xs flex flex-wrap items-center gap-2 mt-0.5">
@@ -6124,17 +6208,48 @@ export function ContributorCard({ contributor, buckets, sharedMaxY, metric, isDa
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="relative flex items-center gap-1.5 shrink-0">
           <span className="text-xs font-medium px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
             #{contributor.rank}
           </span>
           <button
-            onClick={handleSaveCardPNG}
-            title="Save card as PNG"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen((o) => !o);
+            }}
+            title="Card actions"
             className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
           >
-            <Camera className="w-3.5 h-3.5" />
+            <MoreHorizontal className="w-4 h-4" />
           </button>
+          {menuOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-0 top-7 z-20 w-40 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-lg py-1 text-xs"
+            >
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSelect();
+                }}
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-elevated)]"
+              >
+                View details
+              </button>
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onMergeAlias();
+                }}
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-elevated)]"
+              >
+                Merge alias
+              </button>
+              <button onClick={handleSaveCardPNG} className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-elevated)]">
+                Export card PNG
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -6165,7 +6280,7 @@ export function ContributorCard({ contributor, buckets, sharedMaxY, metric, isDa
 
 Create `frontend/src/components/dashboard/ContributorGrid.tsx`:
 ```tsx
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount } from "../../utils/format";
@@ -6173,7 +6288,7 @@ import { ContributorCard } from "./ContributorCard";
 
 const PAGE_SIZE = 30;
 
-export function ContributorGrid() {
+export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }) {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const {
     dashboard,
@@ -6184,6 +6299,10 @@ export function ContributorGrid() {
     setSearchAuthor,
     setActiveAuthorKey,
   } = useAppStore();
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [selectedRepoIds, searchAuthor]);
 
   if (!dashboard) return null;
 
@@ -6229,8 +6348,10 @@ export function ContributorGrid() {
               sharedMaxY={dashboard.sharedMaxY}
               metric={metric}
               isDark={settings.theme === "dark"}
+              avatarsOnline={settings.avatarsOnlineEnabled}
               multiRepo={selectedRepoIds.length > 1}
               onSelect={() => setActiveAuthorKey(c.key)}
+              onMergeAlias={onOpenAliases}
             />
           ))}
         </div>
@@ -6295,12 +6416,17 @@ import { formatCount, formatShortDate, getInitials } from "../../utils/format";
 import { LanguageChart } from "../charts/LanguageChart";
 
 export function ContributorDrawer() {
-  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings } = useAppStore();
+  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, dashboard } = useAppStore();
   const [tab, setTab] = useState<"commits" | "files" | "languages">("commits");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [detail, setDetail] = useState<ContributorDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setSearch("");
+    setExpanded({});
+  }, [activeAuthorKey]);
 
   useEffect(() => {
     if (!activeAuthorKey) {
@@ -6323,7 +6449,7 @@ export function ContributorDrawer() {
     return () => {
       cancelled = true;
     };
-  }, [activeAuthorKey, search]);
+  }, [activeAuthorKey, search, dashboard]);
 
   if (!activeAuthorKey) return null;
 
@@ -6350,6 +6476,18 @@ export function ContributorDrawer() {
                   <span className="text-[var(--stat-add)]">{formatCount(detail.summary.additions)} ++</span>
                   <span className="text-[var(--stat-del)]">{formatCount(detail.summary.deletions)} --</span>
                 </div>
+                {detail.summary.repoBreakdown.length > 1 && (
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {detail.summary.repoBreakdown.map((rb) => (
+                      <span
+                        key={rb.repoId}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-muted)]"
+                      >
+                        {rb.repoName}: {rb.commits} commits (+{formatCount(rb.additions)} / -{formatCount(rb.deletions)})
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -6904,11 +7042,11 @@ import { useAppStore } from "../../store/useAppStore";
 interface ExportModalProps {
   open: boolean;
   onClose: () => void;
-  dashboardEl: HTMLElement | null;
-  overviewChart: echarts.ECharts | null;
+  getDashboardEl: () => HTMLElement | null;
+  getOverviewChart: () => echarts.ECharts | null;
 }
 
-export function ExportModal({ open, onClose, dashboardEl, overviewChart }: ExportModalProps) {
+export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }: ExportModalProps) {
   const { buildQuery, settings, setToast } = useAppStore();
   if (!open) return null;
 
@@ -6972,6 +7110,7 @@ export function ExportModal({ open, onClose, dashboardEl, overviewChart }: Expor
           <button
             onClick={() =>
               void runExport(async () => {
+                const overviewChart = getOverviewChart();
                 if (overviewChart) {
                   const dataUrl = overviewChart.getDataURL({
                     type: "png",
@@ -6995,6 +7134,7 @@ export function ExportModal({ open, onClose, dashboardEl, overviewChart }: Expor
           <button
             onClick={() =>
               void runExport(async () => {
+                const dashboardEl = getDashboardEl();
                 if (!dashboardEl) return "";
                 const dataUrl = await toPng(dashboardEl, {
                   pixelRatio: 2,
@@ -7020,7 +7160,7 @@ export function ExportModal({ open, onClose, dashboardEl, overviewChart }: Expor
 
 Create `frontend/src/components/modals/SettingsModal.tsx`:
 ```tsx
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
@@ -7030,6 +7170,14 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   const [theme, setTheme] = useState(settings.theme);
   const [avatarsOnline, setAvatarsOnline] = useState(settings.avatarsOnlineEnabled);
   const [gitBin, setGitBin] = useState(settings.gitBinaryPath);
+
+  useEffect(() => {
+    if (open) {
+      setTheme(settings.theme);
+      setAvatarsOnline(settings.avatarsOnlineEnabled);
+      setGitBin(settings.gitBinaryPath);
+    }
+  }, [open, settings]);
 
   if (!open) return null;
 
@@ -7184,7 +7332,7 @@ export function App() {
           <div ref={dashboardRef} className="space-y-5">
             <FilterHeader onOpenExport={() => setExportOpen(true)} onOpenNoise={() => setNoiseOpen(true)} />
             <OverviewCard onChartInstance={(inst) => (overviewChartRef.current = inst)} />
-            <ContributorGrid />
+            <ContributorGrid onOpenAliases={() => setAliasesOpen(true)} />
           </div>
         )}
       </main>
@@ -7196,8 +7344,8 @@ export function App() {
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        dashboardEl={dashboardRef.current}
-        overviewChart={overviewChartRef.current}
+        getDashboardEl={() => dashboardRef.current}
+        getOverviewChart={() => overviewChartRef.current}
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
