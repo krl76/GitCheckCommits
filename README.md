@@ -13,6 +13,7 @@
 ![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-555555)
 
 [Download](https://github.com/krl76/GitCheckCommits/releases) •
+[Screenshots](#screenshots) •
 [Highlights](#highlights) •
 [Installation](#installation) •
 [Usage Guide](#usage-guide) •
@@ -32,6 +33,29 @@
 **GitCheckCommits** is a lightweight, cross-platform desktop application that brings GitHub's **Insights → Contributors** experience to *any* Git repository you have access to — local folders, private GitHub/GitLab/Bitbucket/Gitea repositories, or self-hosted servers — without API rate limits and without uploading your code anywhere.
 
 Unlike heavy 150+ MB Electron wrappers, GitCheckCommits is built with **Go + Wails v2** on top of the OS native WebView (**WebView2** on Windows, **WebKit** on macOS/Linux) and a pure-Go **SQLite** cache (`modernc.org/sqlite`), resulting in a single **~16.2 MB** binary with instant re-filtering, smooth interactive ECharts timelines, and strictly read-only access to local repos.
+
+---
+
+## Screenshots
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/dashboard-light.png" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png" />
+    <img src="docs/screenshots/dashboard-dark.png" width="880" alt="GitCheckCommits — Git Contributors Analytics Dashboard with interactive commit timeline and ranked contributor cards" />
+  </picture>
+  <br />
+  <em>Contributors Dashboard — synchronized weekly commit timeline, interactive <code>dataZoom</code> brush, repo owner icons, and ranked cards (GitHub Dark &amp; Light themes)</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/drilldown-drawer.png" width="49%" alt="GitCheckCommits Contributor Drill-Down Drawer showing commit history, expandable per-file diffs, directories, and languages" />
+  <img src="docs/screenshots/aliases-modal.png" width="49%" alt="GitCheckCommits Author Aliases and .mailmap manager with automatic duplicate suggestions and inline rename" />
+  <br />
+  <em>Contributor Drill-Down (commits, per-file diffs, directories &amp; languages) &nbsp;•&nbsp; Author Aliases &amp; <code>.mailmap</code> manager</em>
+</p>
+
+---
 
 ### Highlights
 

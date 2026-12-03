@@ -13,6 +13,7 @@
 ![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-555555)
 
 [Скачать](https://github.com/krl76/GitCheckCommits/releases) •
+[Скриншоты](#скриншоты) •
 [Возможности](#ключевые-возможности) •
 [Установка](#установка) •
 [Руководство](#руководство-пользователя) •
@@ -32,6 +33,29 @@
 **GitCheckCommits** — лёгкое кроссплатформенное десктопное приложение, которое переносит аналитику **GitHub Insights → Contributors** на *любой* Git-репозиторий, к которому у вас есть доступ: локальные папки, приватные репозитории GitHub, GitLab, Bitbucket, Gitea или self-hosted серверы — без лимитов API и без отправки исходного кода на сторонние сервисы.
 
 Вместо тяжёлых 150+ МБ Electron-сборок приложение построено на **Go + Wails v2** поверх системного WebView (**WebView2** на Windows, **WebKit** на macOS/Linux) и чистом Go-драйвере **SQLite** (`modernc.org/sqlite`). Итог — один бинарник **~16.2 МБ**, мгновенная перефильтрация, плавные графики ECharts и строго read-only доступ к локальным репозиториям.
+
+---
+
+## Скриншоты
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/dashboard-light.png" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png" />
+    <img src="docs/screenshots/dashboard-dark.png" width="880" alt="GitCheckCommits — дашборд аналитики контрибьюторов Git с интерактивным графиком коммитов и карточками участников" />
+  </picture>
+  <br />
+  <em>Дашборд Contributors — синхронизированный график активности, ползунок <code>dataZoom</code>, иконки организаций и карточки участников (темы GitHub Dark и Light)</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/drilldown-drawer.png" width="49%" alt="Панель детализации контрибьютора GitCheckCommits: история коммитов, изменения по файлам, папки и языки" />
+  <img src="docs/screenshots/aliases-modal.png" width="49%" alt="Менеджер алиасов авторов и .mailmap в GitCheckCommits с автопоиском дубликатов и переименованием" />
+  <br />
+  <em>Детализация по автору (коммиты, файлы, папки и языки) &nbsp;•&nbsp; Объединение алиасов и <code>.mailmap</code></em>
+</p>
+
+---
 
 ### Ключевые возможности
 
