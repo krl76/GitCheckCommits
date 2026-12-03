@@ -3,6 +3,8 @@ package analytics
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -295,5 +297,216 @@ func TestContributorDrillDown(t *testing.T) {
 	}
 	if len(detail.TopDirectories) == 0 || detail.TopDirectories[0].Path != "internal/server" {
 		t.Fatalf("expected top directory internal/server, got %+v", detail.TopDirectories)
+	}
+}
+
+func TestDashboardDisjointAndOutOfRangeWindows(t *testing.T) {
+	ctx := context.Background()
+	eng, _, r1, r2 := seedAnalyticsFixture(t)
+
+	// Fixture spans Jan 5 (w1) to Jan 19 (w2) => 3 weekly buckets in FullTimeline.
+	afterMax := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC).Unix()
+	afterMaxEnd := time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC).Unix()
+	beforeMin := time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC).Unix()
+	beforeMinStart := time.Date(2025, 11, 20, 0, 0, 0, 0, time.UTC).Unix()
+	inW1 := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC).Unix()
+	inW2 := time.Date(2026, 1, 19, 12, 0, 0, 0, time.UTC).Unix()
+
+	cases := []struct {
+		name string
+		from *int64
+		to   *int64
+	}{
+		{name: "FromUnix>maxTS open end", from: &afterMax, to: nil},
+		{name: "FromUnix>maxTS bounded", from: &afterMax, to: &afterMaxEnd},
+		{name: "ToUnix<minTS open start", from: nil, to: &beforeMin},
+		{name: "ToUnix<minTS bounded", from: &beforeMinStart, to: &beforeMin},
+		{name: "FromUnix>ToUnix inverted", from: &inW2, to: &inW1},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := eng.GetDashboard(ctx, AnalyticsQuery{
+				RepoIDs:            []int64{r1, r2},
+				BranchMode:         "default",
+				ExcludeMerges:      true,
+				FromUnix:           tc.from,
+				ToUnix:             tc.to,
+				Metric:             "commits",
+				Granularity:        "week",
+				NoiseFilterEnabled: true,
+			})
+			if err != nil {
+				t.Fatalf("GetDashboard failed: %v", err)
+			}
+			if len(resp.FullTimeline) != 3 {
+				t.Fatalf("expected FullTimeline to preserve 3 weekly buckets, got %d", len(resp.FullTimeline))
+			}
+			if resp.WindowBuckets == nil || len(resp.WindowBuckets) != 0 {
+				t.Fatalf("expected non-nil empty WindowBuckets, got %#v", resp.WindowBuckets)
+			}
+			if resp.Contributors == nil || len(resp.Contributors) != 0 {
+				t.Fatalf("expected non-nil empty Contributors, got %#v", resp.Contributors)
+			}
+			if resp.TotalCommits != 0 || resp.TotalAdditions != 0 || resp.TotalDeletions != 0 || resp.SharedMaxY != 0 {
+				t.Fatalf("expected zero totals and SharedMaxY, got commits=%d add=%d del=%d maxY=%d",
+					resp.TotalCommits, resp.TotalAdditions, resp.TotalDeletions, resp.SharedMaxY)
+			}
+
+			// Verify parity with GetContributorDetail for the same disjoint window.
+			detail, err := eng.GetContributorDetail(ctx, ContributorDetailQuery{
+				AnalyticsQuery: AnalyticsQuery{
+					RepoIDs:            []int64{r1, r2},
+					BranchMode:         "default",
+					ExcludeMerges:      true,
+					FromUnix:           tc.from,
+					ToUnix:             tc.to,
+					Metric:             "commits",
+					NoiseFilterEnabled: true,
+				},
+				AuthorKey: "group:1",
+			})
+			if err != nil {
+				t.Fatalf("GetContributorDetail failed: %v", err)
+			}
+			if len(detail.Commits) != 0 {
+				t.Fatalf("expected 0 commits in GetContributorDetail for disjoint window, got %d", len(detail.Commits))
+			}
+		})
+	}
+}
+
+func TestDeterministicTieOrdering(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	// Create 3 repos where author1 contributes equally across all 3.
+	rB, _ := st.CreateRepo(ctx, store.Repository{Name: "repo-b", SourceType: "local", SourceLocation: "/b", CachePath: "/b", DefaultBranch: "main"})
+	rA, _ := st.CreateRepo(ctx, store.Repository{Name: "repo-a", SourceType: "local", SourceLocation: "/a", CachePath: "/a", DefaultBranch: "main"})
+	rC, _ := st.CreateRepo(ctx, store.Repository{Name: "repo-c", SourceType: "local", SourceLocation: "/c", CachePath: "/c", DefaultBranch: "main"})
+
+	ts := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC).Unix()
+
+	// Build 45 zero-line binary files across 30 directories plus tied extensions so truncation (25 dirs / 40 files) and language ties are exercised.
+	filesA := make([]gitlog.ParsedFile, 0, 45)
+	for i := 45; i >= 1; i-- {
+		dirIdx := (i % 30) + 1
+		ext := []string{".png", ".bin", ".pdf"}[i%3]
+		filesA = append(filesA, gitlog.ParsedFile{
+			Path:      fmt.Sprintf("dir-%02d/file-%02d%s", dirIdx, i, ext),
+			Extension: ext,
+			Additions: 0,
+			Deletions: 0,
+			IsBinary:  true,
+		})
+	}
+
+	_ = st.UpsertCommitsBatch(ctx, rA.ID, []gitlog.ParsedCommit{
+		{SHA: "a1", AuthorName: "Same Name", AuthorEmail: "z@example.com", AuthoredAt: ts, Subject: "c1", Files: filesA},
+		{SHA: "a2", AuthorName: "Same Name", AuthorEmail: "a@example.com", AuthoredAt: ts, Subject: "c2", Files: []gitlog.ParsedFile{{Path: "x.go", Extension: ".go", Additions: 10, Deletions: 2}}},
+	})
+	_ = st.ReplaceBranchCommits(ctx, rA.ID, "main", "a2", []string{"a1", "a2"})
+
+	_ = st.UpsertCommitsBatch(ctx, rB.ID, []gitlog.ParsedCommit{
+		{SHA: "b1", AuthorName: "Same Name", AuthorEmail: "z@example.com", AuthoredAt: ts, Subject: "b1", Files: []gitlog.ParsedFile{{Path: "readme.md", Extension: ".md", Additions: 0, Deletions: 0}}},
+		{SHA: "b2", AuthorName: "Same Name", AuthorEmail: "a@example.com", AuthoredAt: ts, Subject: "b2", Files: []gitlog.ParsedFile{{Path: "y.go", Extension: ".go", Additions: 10, Deletions: 2}}},
+	})
+	_ = st.ReplaceBranchCommits(ctx, rB.ID, "main", "b2", []string{"b1", "b2"})
+
+	_ = st.UpsertCommitsBatch(ctx, rC.ID, []gitlog.ParsedCommit{
+		{SHA: "c1", AuthorName: "Same Name", AuthorEmail: "z@example.com", AuthoredAt: ts, Subject: "c1", Files: []gitlog.ParsedFile{{Path: "note.txt", Extension: ".txt", Additions: 0, Deletions: 0}}},
+		{SHA: "c2", AuthorName: "Same Name", AuthorEmail: "a@example.com", AuthoredAt: ts, Subject: "c2", Files: []gitlog.ParsedFile{{Path: "z.go", Extension: ".go", Additions: 10, Deletions: 2}}},
+	})
+	_ = st.ReplaceBranchCommits(ctx, rC.ID, "main", "c2", []string{"c1", "c2"})
+
+	eng := NewEngine(st)
+	dashQuery := AnalyticsQuery{
+		RepoIDs:            []int64{rA.ID, rB.ID, rC.ID},
+		BranchMode:         "default",
+		ExcludeMerges:      true,
+		Metric:             "commits",
+		Granularity:        "week",
+		NoiseFilterEnabled: false,
+	}
+
+	firstDash, err := eng.GetDashboard(ctx, dashQuery)
+	if err != nil {
+		t.Fatalf("GetDashboard failed: %v", err)
+	}
+	if len(firstDash.Contributors) != 2 {
+		t.Fatalf("expected 2 contributors, got %d", len(firstDash.Contributors))
+	}
+	// Tied on commits (3 vs 3), but a@example.com has more additions (30 vs 0).
+	if firstDash.Contributors[0].Key != "email:a@example.com" {
+		t.Fatalf("expected email:a@example.com first, got %s", firstDash.Contributors[0].Key)
+	}
+	// Verify repo breakdown tie-breaking by RepoName ("repo-a", "repo-b", "repo-c").
+	rb := firstDash.Contributors[0].RepoBreakdown
+	if len(rb) != 3 || rb[0].RepoName != "repo-a" || rb[1].RepoName != "repo-b" || rb[2].RepoName != "repo-c" {
+		t.Fatalf("expected alphabetical repo breakdown tie order, got %+v", rb)
+	}
+
+	// Add a third contributor tied with z@example.com on commits, additions, deletions, and DisplayName.
+	_ = st.UpsertCommitsBatch(ctx, rA.ID, []gitlog.ParsedCommit{
+		{SHA: "a3", AuthorName: "Same Name", AuthorEmail: "m@example.com", AuthoredAt: ts, Subject: "m1"},
+		{SHA: "a4", AuthorName: "Same Name", AuthorEmail: "m@example.com", AuthoredAt: ts, Subject: "m2"},
+		{SHA: "a5", AuthorName: "Same Name", AuthorEmail: "m@example.com", AuthoredAt: ts, Subject: "m3"},
+	})
+	_ = st.ReplaceBranchCommits(ctx, rA.ID, "main", "a5", []string{"a1", "a2", "a3", "a4", "a5"})
+
+	firstDash, err = eng.GetDashboard(ctx, dashQuery)
+	if err != nil {
+		t.Fatalf("GetDashboard failed: %v", err)
+	}
+	// email:m@example.com must sort before email:z@example.com deterministically by Key.
+	if len(firstDash.Contributors) != 3 ||
+		firstDash.Contributors[1].Key != "email:m@example.com" ||
+		firstDash.Contributors[2].Key != "email:z@example.com" {
+		t.Fatalf("expected deterministic contributor tie order by Key, got %+v", firstDash.Contributors)
+	}
+
+	detailQuery := ContributorDetailQuery{
+		AnalyticsQuery: dashQuery,
+		AuthorKey:      "email:z@example.com",
+	}
+	firstDetail, err := eng.GetContributorDetail(ctx, detailQuery)
+	if err != nil {
+		t.Fatalf("GetContributorDetail failed: %v", err)
+	}
+	if len(firstDetail.TopDirectories) != 25 || len(firstDetail.TopFiles) != 40 {
+		t.Fatalf("expected 25 dirs and 40 files, got %d dirs %d files", len(firstDetail.TopDirectories), len(firstDetail.TopFiles))
+	}
+	if firstDetail.TopDirectories[0].Path != "(root)" || firstDetail.TopDirectories[1].Path != "dir-01" {
+		t.Fatalf("expected (root) then dir-01 in deterministic tie order, got %s, %s",
+			firstDetail.TopDirectories[0].Path, firstDetail.TopDirectories[1].Path)
+	}
+	if len(firstDetail.Languages) != 5 ||
+		firstDetail.Languages[0].Extension != ".bin" ||
+		firstDetail.Languages[1].Extension != ".md" ||
+		firstDetail.Languages[2].Extension != ".pdf" ||
+		firstDetail.Languages[3].Extension != ".png" ||
+		firstDetail.Languages[4].Extension != ".txt" {
+		t.Fatalf("expected deterministic language tie order [.bin .md .pdf .png .txt], got %+v", firstDetail.Languages)
+	}
+
+	for iter := 0; iter < 20; iter++ {
+		d, err := eng.GetDashboard(ctx, dashQuery)
+		if err != nil {
+			t.Fatalf("iter %d GetDashboard: %v", iter, err)
+		}
+		if !reflect.DeepEqual(d, firstDash) {
+			t.Fatalf("iter %d GetDashboard order/output drifted", iter)
+		}
+		det, err := eng.GetContributorDetail(ctx, detailQuery)
+		if err != nil {
+			t.Fatalf("iter %d GetContributorDetail: %v", iter, err)
+		}
+		if !reflect.DeepEqual(det, firstDetail) {
+			t.Fatalf("iter %d GetContributorDetail order/output drifted", iter)
+		}
 	}
 }

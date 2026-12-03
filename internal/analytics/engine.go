@@ -78,11 +78,16 @@ func (e *Engine) GetDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 	if q.ToUnix != nil && *q.ToUnix < winEnd {
 		winEnd = *q.ToUnix
 	}
-	if winStart > winEnd {
-		winStart = winEnd
-	}
+	disjoint := (q.FromUnix != nil && *q.FromUnix > maxTS) ||
+		(q.ToUnix != nil && *q.ToUnix < minTS) ||
+		(q.FromUnix != nil && q.ToUnix != nil && *q.FromUnix > *q.ToUnix) ||
+		winStart > winEnd
 
-	gran := resolveGranularity(q.Granularity, winStart, winEnd)
+	granStart, granEnd := winStart, winEnd
+	if disjoint {
+		granStart, granEnd = minTS, maxTS
+	}
+	gran := resolveGranularity(q.Granularity, granStart, granEnd)
 	fullKeys := buildBucketKeys(minTS, maxTS, gran)
 	fullIdx := make(map[int64]int, len(fullKeys))
 	fullTimeline := make([]TimeBucket, len(fullKeys))
@@ -91,7 +96,10 @@ func (e *Engine) GetDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 		fullTimeline[i] = TimeBucket{Timestamp: ts}
 	}
 
-	winKeys := buildBucketKeys(winStart, winEnd, gran)
+	var winKeys []int64
+	if !disjoint {
+		winKeys = buildBucketKeys(winStart, winEnd, gran)
+	}
 	winIdx := make(map[int64]int, len(winKeys))
 	winBuckets := make([]TimeBucket, len(winKeys))
 	for i, ts := range winKeys {
@@ -121,7 +129,7 @@ func (e *Engine) GetDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 			fullTimeline[idx].Deletions += del
 		}
 
-		if c.AuthoredAt < winStart || c.AuthoredAt > winEnd {
+		if disjoint || c.AuthoredAt < winStart || c.AuthoredAt > winEnd {
 			continue
 		}
 
@@ -192,7 +200,7 @@ func (e *Engine) GetDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 		for _, rc := range acc.repos {
 			rb = append(rb, *rc)
 		}
-		sort.Slice(rb, func(i, j int) bool { return rb[i].Commits > rb[j].Commits })
+		sortRepoBreakdown(rb)
 		acc.summary.RepoBreakdown = rb
 		list = append(list, acc.summary)
 	}
@@ -209,7 +217,15 @@ func (e *Engine) GetDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 		if list[i].Additions != list[j].Additions {
 			return list[i].Additions > list[j].Additions
 		}
-		return strings.ToLower(list[i].DisplayName) < strings.ToLower(list[j].DisplayName)
+		if list[i].Deletions != list[j].Deletions {
+			return list[i].Deletions > list[j].Deletions
+		}
+		di := strings.ToLower(list[i].DisplayName)
+		dj := strings.ToLower(list[j].DisplayName)
+		if di != dj {
+			return di < dj
+		}
+		return list[i].Key < list[j].Key
 	})
 	for i := range list {
 		list[i].Rank = i + 1
@@ -380,7 +396,7 @@ func (e *Engine) GetContributorDetail(ctx context.Context, q ContributorDetailQu
 	for _, rc := range repos {
 		summary.RepoBreakdown = append(summary.RepoBreakdown, *rc)
 	}
-	sort.Slice(summary.RepoBreakdown, func(i, j int) bool { return summary.RepoBreakdown[i].Commits > summary.RepoBreakdown[j].Commits })
+	sortRepoBreakdown(summary.RepoBreakdown)
 
 	topDirs := mapToSortedPathStats(dirStats, 25)
 	topFiles := mapToSortedPathStats(fileStats, 40)
@@ -393,7 +409,23 @@ func (e *Engine) GetContributorDetail(ctx context.Context, q ContributorDetailQu
 		langs = append(langs, *ls)
 	}
 	sort.Slice(langs, func(i, j int) bool {
-		return (langs[i].Additions + langs[i].Deletions) > (langs[j].Additions + langs[j].Deletions)
+		li := langs[i].Additions + langs[i].Deletions
+		lj := langs[j].Additions + langs[j].Deletions
+		if li != lj {
+			return li > lj
+		}
+		if langs[i].Commits != langs[j].Commits {
+			return langs[i].Commits > langs[j].Commits
+		}
+		if langs[i].Additions != langs[j].Additions {
+			return langs[i].Additions > langs[j].Additions
+		}
+		ei := strings.ToLower(langs[i].Extension)
+		ej := strings.ToLower(langs[j].Extension)
+		if ei != ej {
+			return ei < ej
+		}
+		return langs[i].Extension < langs[j].Extension
 	})
 
 	return ContributorDetailResponse{
@@ -512,6 +544,29 @@ func topDirectory(filePath string) string {
 	return d
 }
 
+func sortRepoBreakdown(rb []RepoContribution) {
+	sort.Slice(rb, func(i, j int) bool {
+		if rb[i].Commits != rb[j].Commits {
+			return rb[i].Commits > rb[j].Commits
+		}
+		if rb[i].Additions != rb[j].Additions {
+			return rb[i].Additions > rb[j].Additions
+		}
+		if rb[i].Deletions != rb[j].Deletions {
+			return rb[i].Deletions > rb[j].Deletions
+		}
+		ni := strings.ToLower(rb[i].RepoName)
+		nj := strings.ToLower(rb[j].RepoName)
+		if ni != nj {
+			return ni < nj
+		}
+		if rb[i].RepoName != rb[j].RepoName {
+			return rb[i].RepoName < rb[j].RepoName
+		}
+		return rb[i].RepoID < rb[j].RepoID
+	})
+}
+
 func mapToSortedPathStats(m map[string]*PathStat, limit int) []PathStat {
 	out := make([]PathStat, 0, len(m))
 	for _, v := range m {
@@ -523,7 +578,13 @@ func mapToSortedPathStats(m map[string]*PathStat, limit int) []PathStat {
 		if li != lj {
 			return li > lj
 		}
-		return out[i].Commits > out[j].Commits
+		if out[i].Commits != out[j].Commits {
+			return out[i].Commits > out[j].Commits
+		}
+		if out[i].Additions != out[j].Additions {
+			return out[i].Additions > out[j].Additions
+		}
+		return out[i].Path < out[j].Path
 	})
 	if len(out) > limit {
 		out = out[:limit]
