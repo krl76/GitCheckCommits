@@ -1,21 +1,393 @@
 package main
 
-import "context"
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/krl76/GitCheckCommits/internal/analytics"
+	"github.com/krl76/GitCheckCommits/internal/exporter"
+	"github.com/krl76/GitCheckCommits/internal/gitexec"
+	"github.com/krl76/GitCheckCommits/internal/identity"
+	"github.com/krl76/GitCheckCommits/internal/keyring"
+	"github.com/krl76/GitCheckCommits/internal/repo"
+	"github.com/krl76/GitCheckCommits/internal/store"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+type AddRemoteRepoRequest struct {
+	URL   string `json:"url"`
+	Name  string `json:"name"`
+	Token string `json:"token"`
+}
+
+type AliasState struct {
+	Groups      []store.AliasGroup             `json:"groups"`
+	Ungrouped   []store.RawAuthorIdentity      `json:"ungrouped"`
+	Suggestions []identity.DuplicateSuggestion `json:"suggestions"`
+}
+
+type AppSettings struct {
+	Theme                string `json:"theme"`
+	AvatarsOnlineEnabled bool   `json:"avatarsOnlineEnabled"`
+	GitBinaryPath        string `json:"gitBinaryPath"`
+}
 
 type App struct {
-	ctx context.Context
+	ctx        context.Context
+	store      *store.Store
+	runner     *gitexec.Runner
+	tokens     keyring.TokenStore
+	repoMgr    *repo.Manager
+	analytics  *analytics.Engine
+	openDialog func() (string, error)
+	saveDialog func(defaultName, pattern string) (string, error)
+	emitEvent  func(name string, data any)
 }
 
 func NewApp() *App {
 	return &App{}
 }
 
-func (a *App) startup(ctx context.Context) {
-	a.ctx = ctx
+func newAppWithDeps(st *store.Store, runner *gitexec.Runner, tokens keyring.TokenStore, cacheRoot string) *App {
+	a := &App{
+		store:     st,
+		runner:    runner,
+		tokens:    tokens,
+		analytics: analytics.NewEngine(st),
+	}
+	a.repoMgr = repo.NewManager(st, runner, tokens, cacheRoot, func(p repo.SyncProgress) {
+		if a.emitEvent != nil {
+			a.emitEvent("sync:progress", p)
+		}
+	})
+	return a
 }
 
-func (a *App) shutdown(ctx context.Context) {}
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	cfgDir, err := os.UserConfigDir()
+	if err != nil {
+		cfgDir = "."
+	}
+	appDir := filepath.Join(cfgDir, "GitCheckCommits")
+	_ = os.MkdirAll(appDir, 0o755)
 
-func (a *App) Ping() string {
-	return "pong"
+	st, err := store.Open(filepath.Join(appDir, "cache.db"))
+	if err != nil {
+		panic(fmt.Errorf("failed to open sqlite cache: %w", err))
+	}
+	gitBin, _ := st.GetSetting(ctx, "git_binary_path")
+	runner := gitexec.NewRunner(gitBin)
+	tokens := keyring.NewOSStore()
+
+	a.store = st
+	a.runner = runner
+	a.tokens = tokens
+	a.analytics = analytics.NewEngine(st)
+	a.emitEvent = func(name string, data any) {
+		runtime.EventsEmit(a.ctx, name, data)
+	}
+	a.openDialog = func() (string, error) {
+		return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Select Git Repository Folder"})
+	}
+	a.saveDialog = func(defaultName, pattern string) (string, error) {
+		return runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+			Title:           "Export Report",
+			DefaultFilename: defaultName,
+			Filters:         []runtime.FileFilter{{DisplayName: pattern, Pattern: pattern}},
+		})
+	}
+	a.repoMgr = repo.NewManager(st, runner, tokens, filepath.Join(appDir, "repos"), func(p repo.SyncProgress) {
+		if a.emitEvent != nil {
+			a.emitEvent("sync:progress", p)
+		}
+	})
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	if a.store != nil {
+		_ = a.store.Close()
+	}
+}
+
+func (a *App) CheckGitAvailable() gitexec.GitStatus {
+	return a.runner.CheckGit(a.ctx)
+}
+
+func (a *App) PickLocalDirectory() (string, error) {
+	return a.openDialog()
+}
+
+func (a *App) AddLocalRepo(path string, name string) (store.Repository, error) {
+	return a.repoMgr.AddLocal(a.ctx, path, name)
+}
+
+func (a *App) AddRemoteRepo(req AddRemoteRepoRequest) (store.Repository, error) {
+	return a.repoMgr.AddRemote(a.ctx, req.URL, req.Name, req.Token)
+}
+
+func (a *App) UpdateRemoteToken(repoID int64, token string) error {
+	return a.repoMgr.UpdateRemoteToken(a.ctx, repoID, token)
+}
+
+func (a *App) RemoveRepo(repoID int64) error {
+	return a.repoMgr.Remove(a.ctx, repoID)
+}
+
+func (a *App) ListRepos() ([]store.Repository, error) {
+	return a.store.ListRepos(a.ctx)
+}
+
+func (a *App) SyncRepo(repoID int64) error {
+	return a.repoMgr.Sync(a.ctx, repoID)
+}
+
+func (a *App) SyncRepos(repoIDs []int64) error {
+	var wg sync.WaitGroup
+	errCh := make(chan error, len(repoIDs))
+	for _, id := range repoIDs {
+		wg.Add(1)
+		go func(rid int64) {
+			defer wg.Done()
+			if err := a.repoMgr.Sync(a.ctx, rid); err != nil {
+				errCh <- err
+			}
+		}(id)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		return err
+	}
+	return nil
+}
+
+func (a *App) CancelSync(repoID int64) {
+	a.repoMgr.Cancel(repoID)
+}
+
+func (a *App) ListBranches(repoIDs []int64) ([]string, error) {
+	return a.store.ListBranchNames(a.ctx, repoIDs)
+}
+
+func (a *App) ListWorkspaces() ([]store.Workspace, error) {
+	return a.store.ListWorkspaces(a.ctx)
+}
+
+func (a *App) SaveWorkspace(ws store.Workspace) (store.Workspace, error) {
+	return a.store.SaveWorkspace(a.ctx, ws)
+}
+
+func (a *App) DeleteWorkspace(id int64) error {
+	return a.store.DeleteWorkspace(a.ctx, id)
+}
+
+func (a *App) GetDashboard(q analytics.AnalyticsQuery) (analytics.DashboardResponse, error) {
+	return a.analytics.GetDashboard(a.ctx, q)
+}
+
+func (a *App) GetContributorDetail(q analytics.ContributorDetailQuery) (analytics.ContributorDetailResponse, error) {
+	return a.analytics.GetContributorDetail(a.ctx, q)
+}
+
+func (a *App) ListAliases() (AliasState, error) {
+	groups, err := a.store.ListAliasGroups(a.ctx)
+	if err != nil {
+		return AliasState{}, err
+	}
+	if groups == nil {
+		groups = []store.AliasGroup{}
+	}
+	raw, err := a.store.ListRawAuthorIdentities(a.ctx)
+	if err != nil {
+		return AliasState{}, err
+	}
+	grouped := make(map[string]bool)
+	for _, g := range groups {
+		for _, m := range g.MemberEmails {
+			grouped[m] = true
+		}
+	}
+	ungrouped := make([]store.RawAuthorIdentity, 0)
+	for _, r := range raw {
+		if !grouped[r.EmailNorm] {
+			ungrouped = append(ungrouped, r)
+		}
+	}
+	suggestions := identity.SuggestDuplicates(raw, groups)
+	if suggestions == nil {
+		suggestions = []identity.DuplicateSuggestion{}
+	}
+	return AliasState{
+		Groups:      groups,
+		Ungrouped:   ungrouped,
+		Suggestions: suggestions,
+	}, nil
+}
+
+func (a *App) SaveAliasGroup(g store.AliasGroup) (store.AliasGroup, error) {
+	return a.store.SaveAliasGroup(a.ctx, g, "manual")
+}
+
+func (a *App) DeleteAliasGroup(groupID int64) error {
+	return a.store.DeleteAliasGroup(a.ctx, groupID)
+}
+
+func (a *App) ImportMailmap(repoID int64) (int, error) {
+	content, err := a.repoMgr.ReadMailmap(a.ctx, repoID)
+	if err != nil || strings.TrimSpace(content) == "" {
+		return 0, err
+	}
+	entries := identity.ParseMailmap(content)
+	byProper := make(map[string]*store.AliasGroup)
+	for _, e := range entries {
+		g, ok := byProper[e.ProperEmail]
+		if !ok {
+			g = &store.AliasGroup{
+				CanonicalName:  e.ProperName,
+				CanonicalEmail: e.ProperEmail,
+				MemberEmails:   []string{e.ProperEmail},
+			}
+			byProper[e.ProperEmail] = g
+		}
+		g.MemberEmails = append(g.MemberEmails, e.CommitEmail)
+	}
+	count := 0
+	for _, g := range byProper {
+		if _, err := a.store.SaveAliasGroup(a.ctx, *g, "mailmap"); err != nil {
+			return count, err
+		}
+		count++
+	}
+	return count, nil
+}
+
+func (a *App) ListNoiseRules() ([]store.NoiseRule, error) {
+	return a.store.ListNoiseRules(a.ctx)
+}
+
+func (a *App) SaveNoiseRules(rules []store.NoiseRule) error {
+	return a.store.SaveNoiseRules(a.ctx, rules)
+}
+
+func (a *App) ResetNoiseRulesToDefault() ([]store.NoiseRule, error) {
+	return a.store.ResetNoiseRulesToDefault(a.ctx)
+}
+
+func (a *App) GetSettings() (AppSettings, error) {
+	theme, _ := a.store.GetSetting(a.ctx, "theme")
+	if theme == "" {
+		theme = "dark"
+	}
+	avatars, _ := a.store.GetSetting(a.ctx, "avatars_online_enabled")
+	gitBin, _ := a.store.GetSetting(a.ctx, "git_binary_path")
+	return AppSettings{
+		Theme:                theme,
+		AvatarsOnlineEnabled: avatars == "true",
+		GitBinaryPath:        gitBin,
+	}, nil
+}
+
+func (a *App) SaveSettings(s AppSettings) error {
+	if err := a.store.SetSetting(a.ctx, "theme", s.Theme); err != nil {
+		return err
+	}
+	av := "false"
+	if s.AvatarsOnlineEnabled {
+		av = "true"
+	}
+	if err := a.store.SetSetting(a.ctx, "avatars_online_enabled", av); err != nil {
+		return err
+	}
+	if err := a.store.SetSetting(a.ctx, "git_binary_path", s.GitBinaryPath); err != nil {
+		return err
+	}
+	a.runner.SetBinary(s.GitBinaryPath)
+	return nil
+}
+
+func (a *App) ExportCSV(q analytics.AnalyticsQuery, mode string) (string, error) {
+	defaultName := "contributors-summary.csv"
+	if mode == "commits" {
+		defaultName = "contributors-commits.csv"
+	}
+	outPath, err := a.saveDialog(defaultName, "*.csv")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	f, err := os.Create(outPath)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	dash, err := a.analytics.GetDashboard(a.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	if mode == "commits" {
+		var all []analytics.CommitDetail
+		for _, c := range dash.Contributors {
+			det, err := a.analytics.GetContributorDetail(a.ctx, analytics.ContributorDetailQuery{
+				AnalyticsQuery: q,
+				AuthorKey:      c.Key,
+			})
+			if err != nil {
+				return "", err
+			}
+			all = append(all, det.Commits...)
+		}
+		if err := exporter.WriteCommitsCSV(f, all); err != nil {
+			return "", err
+		}
+		return outPath, nil
+	}
+	if err := exporter.WriteSummaryCSV(f, dash); err != nil {
+		return "", err
+	}
+	return outPath, nil
+}
+
+func (a *App) ExportJSON(q analytics.AnalyticsQuery) (string, error) {
+	outPath, err := a.saveDialog("contributors-report.json", "*.json")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	dash, err := a.analytics.GetDashboard(a.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Create(outPath)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	if err := exporter.WriteReportJSON(f, q, dash); err != nil {
+		return "", err
+	}
+	return outPath, nil
+}
+
+func (a *App) SavePNGFile(defaultName string, dataURL string) (string, error) {
+	outPath, err := a.saveDialog(defaultName, "*.png")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	b64 := dataURL
+	if idx := strings.Index(b64, ","); idx != -1 {
+		b64 = b64[idx+1:]
+	}
+	raw, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
+		return "", err
+	}
+	return outPath, nil
 }

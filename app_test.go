@@ -1,0 +1,286 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/csv"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/krl76/GitCheckCommits/internal/analytics"
+	"github.com/krl76/GitCheckCommits/internal/gitexec"
+	"github.com/krl76/GitCheckCommits/internal/keyring"
+	"github.com/krl76/GitCheckCommits/internal/store"
+)
+
+func setupTestRepo(t *testing.T, files map[string]string, name, email, msg string) string {
+	t.Helper()
+	repoDir := t.TempDir()
+	runner := gitexec.NewRunner("")
+	ctx := context.Background()
+	cmds := [][]string{
+		{"init", "-b", "main"},
+		{"config", "user.name", name},
+		{"config", "user.email", email},
+	}
+	for _, args := range cmds {
+		if _, err := runner.Run(ctx, repoDir, "", args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	for rel, content := range files {
+		full := filepath.Join(repoDir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", full, err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", full, err)
+		}
+	}
+	if _, err := runner.Run(ctx, repoDir, "", "add", "."); err != nil {
+		t.Fatalf("git add: %v", err)
+	}
+	if _, err := runner.Run(ctx, repoDir, "", "commit", "-m", msg); err != nil {
+		t.Fatalf("git commit: %v", err)
+	}
+	return repoDir
+}
+
+func TestAppEndToEndWithoutGUI(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	savePath := filepath.Join(t.TempDir(), "out.png")
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+	app.saveDialog = func(defaultName string, pattern string) (string, error) { return savePath, nil }
+
+	repoDir := setupTestRepo(t, map[string]string{"main.go": "package main\n"}, "krl76", "krl76@example.com", "first")
+
+	r, err := app.AddLocalRepo(repoDir, "sample")
+	if err != nil {
+		t.Fatalf("AddLocalRepo: %v", err)
+	}
+	if err := app.SyncRepo(r.ID); err != nil {
+		t.Fatalf("SyncRepo: %v", err)
+	}
+
+	dash, err := app.GetDashboard(analytics.AnalyticsQuery{
+		RepoIDs:            []int64{r.ID},
+		BranchMode:         "default",
+		ExcludeMerges:      true,
+		Metric:             "commits",
+		NoiseFilterEnabled: true,
+	})
+	if err != nil || dash.TotalCommits != 1 || len(dash.Contributors) != 1 {
+		t.Fatalf("unexpected dashboard: %+v err=%v", dash, err)
+	}
+
+	// Verify PNG saving
+	raw := base64.StdEncoding.EncodeToString([]byte("fakepng"))
+	written, err := app.SavePNGFile("chart.png", "data:image/png;base64,"+raw)
+	if err != nil || written != savePath {
+		t.Fatalf("SavePNGFile failed: %q err=%v", written, err)
+	}
+	gotBytes, err := os.ReadFile(savePath)
+	if err != nil || string(gotBytes) != "fakepng" {
+		t.Fatalf("saved PNG content mismatch: %q err=%v", string(gotBytes), err)
+	}
+}
+
+func TestAppExportCSVAndJSON(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	outDir := t.TempDir()
+	var nextSave string
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+	app.saveDialog = func(defaultName, pattern string) (string, error) { return nextSave, nil }
+
+	repoDir := setupTestRepo(t, map[string]string{"main.go": "package main\nfunc main() {}\n"}, "Alice", "alice@example.com", "init repo")
+	r, err := app.AddLocalRepo(repoDir, "export-repo")
+	if err != nil {
+		t.Fatalf("AddLocalRepo: %v", err)
+	}
+	if err := app.SyncRepo(r.ID); err != nil {
+		t.Fatalf("SyncRepo: %v", err)
+	}
+
+	q := analytics.AnalyticsQuery{
+		RepoIDs:            []int64{r.ID},
+		BranchMode:         "default",
+		ExcludeMerges:      true,
+		Metric:             "commits",
+		NoiseFilterEnabled: true,
+	}
+
+	// Summary CSV
+	nextSave = filepath.Join(outDir, "summary.csv")
+	summaryPath, err := app.ExportCSV(q, "summary")
+	if err != nil || summaryPath != nextSave {
+		t.Fatalf("ExportCSV summary failed: %q err=%v", summaryPath, err)
+	}
+	summaryData, err := os.ReadFile(summaryPath)
+	if err != nil {
+		t.Fatalf("read summary.csv: %v", err)
+	}
+	summaryRows, err := csv.NewReader(strings.NewReader(string(summaryData))).ReadAll()
+	if err != nil || len(summaryRows) != 2 || summaryRows[1][1] != "Alice" {
+		t.Fatalf("unexpected summary CSV rows: %+v err=%v", summaryRows, err)
+	}
+
+	// Commits CSV
+	nextSave = filepath.Join(outDir, "commits.csv")
+	commitsPath, err := app.ExportCSV(q, "commits")
+	if err != nil || commitsPath != nextSave {
+		t.Fatalf("ExportCSV commits failed: %q err=%v", commitsPath, err)
+	}
+	commitsData, err := os.ReadFile(commitsPath)
+	if err != nil {
+		t.Fatalf("read commits.csv: %v", err)
+	}
+	commitsRows, err := csv.NewReader(strings.NewReader(string(commitsData))).ReadAll()
+	if err != nil || len(commitsRows) != 2 || commitsRows[1][0] != "export-repo" || commitsRows[1][3] != "init repo" {
+		t.Fatalf("unexpected commits CSV rows: %+v err=%v", commitsRows, err)
+	}
+
+	// JSON report
+	nextSave = filepath.Join(outDir, "report.json")
+	jsonPath, err := app.ExportJSON(q)
+	if err != nil || jsonPath != nextSave {
+		t.Fatalf("ExportJSON failed: %q err=%v", jsonPath, err)
+	}
+	jsonData, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatalf("read report.json: %v", err)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(jsonData, &parsed); err != nil {
+		t.Fatalf("unmarshal report.json: %v", err)
+	}
+	if parsed["exportedAt"] == nil || parsed["query"] == nil || parsed["dashboard"] == nil {
+		t.Fatalf("missing top-level JSON fields: %+v", parsed)
+	}
+}
+
+func TestAppAliasesAndMailmap(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+
+	// Empty state must have non-nil slices for Wails/JSON serialization
+	initialState, err := app.ListAliases()
+	if err != nil {
+		t.Fatalf("ListAliases initial: %v", err)
+	}
+	if initialState.Groups == nil || initialState.Ungrouped == nil || initialState.Suggestions == nil {
+		t.Fatalf("expected non-nil slices in AliasState, got %+v", initialState)
+	}
+
+	mailmapContent := "Bob Canonical <bob@company.com> <bob.old@gmail.com>\n"
+	repoDir := setupTestRepo(t, map[string]string{
+		"main.go":  "package main\n",
+		".mailmap": mailmapContent,
+	}, "Bob Old", "bob.old@gmail.com", "add mailmap")
+
+	r, err := app.AddLocalRepo(repoDir, "mailmap-repo")
+	if err != nil {
+		t.Fatalf("AddLocalRepo: %v", err)
+	}
+	if err := app.SyncRepo(r.ID); err != nil {
+		t.Fatalf("SyncRepo: %v", err)
+	}
+
+	// Ungrouped should now contain bob@company.com (git log applies .mailmap to %aN/%aE) and Suggestions should be non-nil
+	beforeImport, err := app.ListAliases()
+	if err != nil {
+		t.Fatalf("ListAliases before import: %v", err)
+	}
+	if len(beforeImport.Ungrouped) != 1 || beforeImport.Ungrouped[0].EmailNorm != "bob@company.com" {
+		t.Fatalf("expected 1 ungrouped author, got %+v", beforeImport.Ungrouped)
+	}
+	if beforeImport.Suggestions == nil {
+		t.Fatalf("expected non-nil Suggestions slice")
+	}
+
+	importedCount, err := app.ImportMailmap(r.ID)
+	if err != nil || importedCount != 1 {
+		t.Fatalf("ImportMailmap = (%d, %v), want (1, nil)", importedCount, err)
+	}
+
+	afterImport, err := app.ListAliases()
+	if err != nil {
+		t.Fatalf("ListAliases after import: %v", err)
+	}
+	if len(afterImport.Groups) != 1 || afterImport.Groups[0].CanonicalName != "Bob Canonical" || len(afterImport.Ungrouped) != 0 {
+		t.Fatalf("unexpected AliasState after ImportMailmap: %+v", afterImport)
+	}
+
+	saved, err := app.SaveAliasGroup(store.AliasGroup{
+		CanonicalName:  "Manual Person",
+		CanonicalEmail: "manual@example.com",
+		MemberEmails:   []string{"manual@example.com", "manual2@example.com"},
+	})
+	if err != nil || saved.ID == 0 {
+		t.Fatalf("SaveAliasGroup failed: %+v err=%v", saved, err)
+	}
+
+	afterSave, err := app.ListAliases()
+	if err != nil {
+		t.Fatalf("ListAliases after SaveAliasGroup: %v", err)
+	}
+	if len(afterSave.Groups) != 2 {
+		t.Fatalf("expected 2 alias groups, got %d", len(afterSave.Groups))
+	}
+}
+
+func TestAppSettings(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+
+	def, err := app.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings default: %v", err)
+	}
+	if def.Theme != "dark" || def.AvatarsOnlineEnabled || def.GitBinaryPath != "" {
+		t.Fatalf("unexpected default settings: %+v", def)
+	}
+
+	want := AppSettings{
+		Theme:                "light",
+		AvatarsOnlineEnabled: true,
+		GitBinaryPath:        "git",
+	}
+	if err := app.SaveSettings(want); err != nil {
+		t.Fatalf("SaveSettings: %v", err)
+	}
+
+	got, err := app.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings after save: %v", err)
+	}
+	if got != want {
+		t.Fatalf("GetSettings = %+v, want %+v", got, want)
+	}
+}
