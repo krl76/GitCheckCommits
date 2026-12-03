@@ -1,9 +1,158 @@
-import { render, screen } from "@testing-library/react";
-import { App } from "./App";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { vi } from "vitest";
 
-describe("App shell", () => {
-  it("renders title", () => {
+vi.mock("./api/client", () => ({
+  api: {
+    checkGitAvailable: vi.fn().mockResolvedValue({ available: true, version: "git 2.50", binaryPath: "git" }),
+    getSettings: vi.fn().mockResolvedValue({ theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" }),
+    listRepos: vi.fn().mockResolvedValue([]),
+    listWorkspaces: vi.fn().mockResolvedValue([]),
+    listAliases: vi.fn().mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] }),
+    listNoiseRules: vi.fn().mockResolvedValue([]),
+    listBranches: vi.fn().mockResolvedValue([]),
+    getDashboard: vi.fn().mockResolvedValue(null),
+    getContributorDetail: vi.fn(),
+    onSyncProgress: vi.fn().mockReturnValue(() => {}),
+  },
+}));
+
+vi.mock("./components/charts/LanguageChart", () => ({
+  LanguageChart: () => <div data-testid="language-chart" />,
+}));
+
+import { api } from "./api/client";
+import { useAppStore } from "./store/useAppStore";
+import { App } from "./App";
+import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
+
+describe("App empty state and banners", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.checkGitAvailable).mockResolvedValue({ available: true, version: "git 2.50", binaryPath: "git" });
+    vi.mocked(api.getSettings).mockResolvedValue({ theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" });
+    vi.mocked(api.listRepos).mockResolvedValue([]);
+    vi.mocked(api.listWorkspaces).mockResolvedValue([]);
+    vi.mocked(api.listAliases).mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] });
+    vi.mocked(api.listNoiseRules).mockResolvedValue([]);
+    vi.mocked(api.onSyncProgress).mockReturnValue(() => {});
+
+    useAppStore.setState({
+      gitStatus: null,
+      settings: { theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" },
+      repos: [],
+      selectedRepoIds: [],
+      workspaces: [],
+      branches: [],
+      aliases: null,
+      noiseRules: [],
+      dashboard: null,
+      loadingDashboard: false,
+      syncProgress: {},
+      toast: null,
+      activeAuthorKey: null,
+    });
+  });
+
+  it("renders onboarding prompt when no repositories are added", async () => {
     render(<App />);
-    expect(screen.getByText("GitCheckCommits")).toBeTruthy();
+    expect(await screen.findByText(/Add a local Git folder/i)).toBeTruthy();
+    expect(screen.queryByText(/Git executable not found in PATH/i)).toBeNull();
+  });
+
+  it("renders git-not-found banner and opens settings modal from it (dismissible via Escape)", async () => {
+    vi.mocked(api.checkGitAvailable).mockResolvedValueOnce({ available: false, version: "", binaryPath: "" });
+
+    render(<App />);
+
+    expect(await screen.findByText(/Git executable not found in PATH/i)).toBeTruthy();
+    const openSettingsBtn = screen.getByRole("button", { name: "Open Settings" });
+    fireEvent.click(openSettingsBtn);
+
+    expect(screen.getByText("Custom git binary path (leave empty for PATH)")).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("Custom git binary path (leave empty for PATH)")).toBeNull();
+  });
+});
+
+describe("ContributorDrawer", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAppStore.setState({
+      selectedRepoIds: [1],
+      activeAuthorKey: null,
+      toast: null,
+      dashboard: null,
+      settings: { theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" },
+    });
+  });
+
+  it("resets tab to commits when activeAuthorKey changes and dismisses on Escape", async () => {
+    vi.mocked(api.getContributorDetail).mockResolvedValue({
+      summary: {
+        key: "alice@example.com",
+        groupId: 0,
+        rank: 1,
+        displayName: "Alice",
+        primaryEmail: "alice@example.com",
+        avatarColor: "#1f6feb",
+        commits: 5,
+        additions: 100,
+        deletions: 20,
+        series: [],
+        repoBreakdown: [],
+      },
+      commits: [],
+      topDirectories: [],
+      topFiles: [],
+      languages: [],
+    });
+
+    useAppStore.setState({ activeAuthorKey: "alice@example.com" });
+    render(<ContributorDrawer />);
+
+    expect(await screen.findByText("Alice")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Files & Directories" }));
+    expect(screen.getByText("Top Directories")).toBeTruthy();
+
+    vi.mocked(api.getContributorDetail).mockResolvedValueOnce({
+      summary: {
+        key: "bob@example.com",
+        groupId: 0,
+        rank: 2,
+        displayName: "Bob",
+        primaryEmail: "bob@example.com",
+        avatarColor: "#3fb950",
+        commits: 2,
+        additions: 10,
+        deletions: 5,
+        series: [],
+        repoBreakdown: [],
+      },
+      commits: [],
+      topDirectories: [],
+      topFiles: [],
+      languages: [],
+    });
+
+    act(() => {
+      useAppStore.setState({ activeAuthorKey: "bob@example.com" });
+    });
+    expect(await screen.findByText("Bob")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Search commit message or SHA...")).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(useAppStore.getState().activeAuthorKey).toBeNull();
+  });
+
+  it("surfaces fetch errors in the drawer and toast", async () => {
+    vi.mocked(api.getContributorDetail).mockRejectedValueOnce(new Error("sqlite query failed"));
+
+    useAppStore.setState({ activeAuthorKey: "alice@example.com" });
+    render(<ContributorDrawer />);
+
+    expect(await screen.findByText("Failed to load contributor")).toBeTruthy();
+    expect(screen.getByText(/sqlite query failed/)).toBeTruthy();
+    expect(useAppStore.getState().toast).toContain("sqlite query failed");
   });
 });

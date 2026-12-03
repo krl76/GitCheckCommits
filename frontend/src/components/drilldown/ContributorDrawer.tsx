@@ -1,0 +1,260 @@
+import { useEffect, useState } from "react";
+import { X, ChevronDown, ChevronRight, Search } from "lucide-react";
+import { api } from "../../api/client";
+import type { ContributorDetailResponse } from "../../api/types";
+import { useAppStore } from "../../store/useAppStore";
+import { formatCount, formatShortDate, getInitials } from "../../utils/format";
+import { LanguageChart } from "../charts/LanguageChart";
+import { useEscapeKey } from "../modals/useEscapeKey";
+
+export function ContributorDrawer() {
+  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, dashboard, setToast } = useAppStore();
+  const [tab, setTab] = useState<"commits" | "files" | "languages">("commits");
+  const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [detail, setDetail] = useState<ContributorDetailResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEscapeKey(!!activeAuthorKey, () => setActiveAuthorKey(null));
+
+  useEffect(() => {
+    setTab("commits");
+    setSearch("");
+    setExpanded({});
+    setDetail(null);
+    setError(null);
+  }, [activeAuthorKey]);
+
+  useEffect(() => {
+    if (!activeAuthorKey) {
+      setDetail(null);
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    api
+      .getContributorDetail({ ...buildQuery(), authorKey: activeAuthorKey, searchText: search })
+      .then((res) => {
+        if (!cancelled) {
+          setDetail(res);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          const msg = String(err);
+          setError(msg);
+          setLoading(false);
+          setToast(msg);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAuthorKey, search, dashboard, buildQuery, setToast]);
+
+  if (!activeAuthorKey) return null;
+
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/50" onClick={() => setActiveAuthorKey(null)}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl h-full bg-[var(--bg-canvas)] border-l border-[var(--border-default)] flex flex-col shadow-2xl"
+      >
+        <div className="p-4 border-b border-[var(--border-default)] flex items-start justify-between gap-3">
+          {detail ? (
+            <div className="flex items-center gap-3">
+              <div
+                style={{ backgroundColor: detail.summary.avatarColor }}
+                className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm"
+              >
+                {getInitials(detail.summary.displayName)}
+              </div>
+              <div>
+                <h2 className="text-base font-semibold">{detail.summary.displayName}</h2>
+                <div className="text-xs text-[var(--text-muted)]">{detail.summary.primaryEmail}</div>
+                <div className="text-xs flex gap-3 mt-1">
+                  <span>{formatCount(detail.summary.commits)} commits</span>
+                  <span className="text-[var(--stat-add)]">{formatCount(detail.summary.additions)} ++</span>
+                  <span className="text-[var(--stat-del)]">{formatCount(detail.summary.deletions)} --</span>
+                </div>
+                {detail.summary.repoBreakdown.length > 1 && (
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {detail.summary.repoBreakdown.map((rb) => (
+                      <span
+                        key={rb.repoId}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-muted)]"
+                      >
+                        {rb.repoName}: {rb.commits} commits (+{formatCount(rb.additions)} / -{formatCount(rb.deletions)})
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : error ? (
+            <div className="text-sm text-[#f85149]">Failed to load contributor</div>
+          ) : (
+            <div className="text-sm text-[var(--text-muted)]">Loading contributor...</div>
+          )}
+          <button
+            onClick={() => setActiveAuthorKey(null)}
+            aria-label="Close"
+            className="p-1.5 rounded hover:bg-[var(--bg-elevated)]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="px-4 border-b border-[var(--border-default)] flex gap-4 text-xs">
+          {(["commits", "files", "languages"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`py-2.5 border-b-2 capitalize font-medium ${
+                tab === t ? "border-[#1f6feb] text-[var(--text-primary)]" : "border-transparent text-[var(--text-muted)]"
+              }`}
+            >
+              {t === "files" ? "Files & Directories" : t}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {loading && <div className="text-xs text-[var(--text-muted)]">Loading...</div>}
+
+          {!loading && error && (
+            <div className="p-3 rounded-md border border-[#f85149]/60 bg-[#f85149]/10 text-xs text-[#f85149]">
+              {error}
+            </div>
+          )}
+
+          {!loading && detail && tab === "commits" && (
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-[var(--text-muted)]" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search commit message or SHA..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)]"
+                />
+              </div>
+
+              <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-md">
+                {detail.commits.map((c) => {
+                  const key = `${c.repoId}:${c.sha}`;
+                  const isOpen = !!expanded[key];
+                  return (
+                    <div key={key} className="p-2.5 text-xs">
+                      <div
+                        onClick={() => setExpanded((e) => ({ ...e, [key]: !e[key] }))}
+                        className="flex items-start justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="flex items-start gap-1.5 min-w-0">
+                          {isOpen ? <ChevronDown className="w-3.5 h-3.5 mt-0.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 mt-0.5 shrink-0" />}
+                          <div className="min-w-0">
+                            <div className="font-medium break-words">{c.subject}</div>
+                            <div className="text-[11px] text-[var(--text-muted)] mt-0.5 flex flex-wrap gap-2">
+                              <span className="font-mono">{c.shortSha}</span>
+                              <span>{c.repoName}</span>
+                              <span>{formatShortDate(c.authoredAt)}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex gap-2 shrink-0 font-mono">
+                          <span className="text-[var(--stat-add)]">+{c.additions}</span>
+                          <span className="text-[var(--stat-del)]">-{c.deletions}</span>
+                        </div>
+                      </div>
+
+                      {isOpen && (
+                        <div className="mt-2 ml-5 space-y-1 border-t border-[var(--border-default)] pt-2">
+                          {c.files.map((f, idx) => (
+                            <div key={idx} className={`flex justify-between gap-2 text-[11px] ${f.isNoisy ? "opacity-50 line-through" : ""}`}>
+                              <span className="font-mono truncate">{f.filePath}</span>
+                              <span className="shrink-0 font-mono">
+                                {f.isBinary ? (
+                                  <span className="text-[var(--text-muted)]">binary</span>
+                                ) : (
+                                  <>
+                                    <span className="text-[var(--stat-add)] mr-1.5">+{f.additions}</span>
+                                    <span className="text-[var(--stat-del)]">-{f.deletions}</span>
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!loading && detail && tab === "files" && (
+            <div className="space-y-5 text-xs">
+              <div>
+                <h3 className="font-semibold mb-2">Top Directories</h3>
+                <div className="space-y-1.5">
+                  {detail.topDirectories.map((d) => (
+                    <div key={d.path} className="flex items-center justify-between px-2.5 py-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)]">
+                      <span className="font-mono truncate">{d.path}</span>
+                      <div className="flex gap-3 shrink-0">
+                        <span className="text-[var(--text-muted)]">{d.commits} commits</span>
+                        <span className="text-[var(--stat-add)]">+{formatCount(d.additions)}</span>
+                        <span className="text-[var(--stat-del)]">-{formatCount(d.deletions)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="font-semibold mb-2">Top Files</h3>
+                <div className="space-y-1">
+                  {detail.topFiles.map((f) => (
+                    <div key={f.path} className="flex items-center justify-between px-2.5 py-1.5 rounded border border-[var(--border-default)]">
+                      <span className="font-mono truncate">{f.path}</span>
+                      <div className="flex gap-3 shrink-0">
+                        <span className="text-[var(--text-muted)]">{f.commits}x</span>
+                        <span className="text-[var(--stat-add)]">+{formatCount(f.additions)}</span>
+                        <span className="text-[var(--stat-del)]">-{formatCount(f.deletions)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!loading && detail && tab === "languages" && (
+            <div className="space-y-4 text-xs">
+              <LanguageChart langs={detail.languages} isDark={settings.theme === "dark"} />
+              <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-md">
+                {detail.languages.map((l) => (
+                  <div key={l.extension} className="px-3 py-2 flex items-center justify-between">
+                    <div>
+                      <span className="font-medium">{l.language}</span>{" "}
+                      <span className="text-[var(--text-muted)] font-mono">({l.extension})</span>
+                    </div>
+                    <div className="flex gap-3">
+                      <span className="font-semibold">{l.percentage}%</span>
+                      <span className="text-[var(--stat-add)]">+{formatCount(l.additions)}</span>
+                      <span className="text-[var(--stat-del)]">-{formatCount(l.deletions)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

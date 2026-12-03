@@ -1,7 +1,100 @@
+import { useEffect, useRef, useState } from "react";
+import type * as echarts from "echarts";
+import { AlertTriangle, FolderGit2 } from "lucide-react";
+import { api } from "./api/client";
+import { useAppStore } from "./store/useAppStore";
+import { Sidebar } from "./components/sidebar/Sidebar";
+import { FilterHeader } from "./components/dashboard/FilterHeader";
+import { OverviewCard } from "./components/dashboard/OverviewCard";
+import { ContributorGrid } from "./components/dashboard/ContributorGrid";
+import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
+import { AddRemoteModal } from "./components/modals/AddRemoteModal";
+import { AliasManagerModal } from "./components/modals/AliasManagerModal";
+import { NoiseFilterModal } from "./components/modals/NoiseFilterModal";
+import { ExportModal } from "./components/modals/ExportModal";
+import { SettingsModal } from "./components/modals/SettingsModal";
+
 export function App() {
+  const { gitStatus, repos, selectedRepoIds, toast, setToast, loadInitial, handleSyncProgress } = useAppStore();
+  const [addRemoteOpen, setAddRemoteOpen] = useState(false);
+  const [aliasesOpen, setAliasesOpen] = useState(false);
+  const [noiseOpen, setNoiseOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const dashboardRef = useRef<HTMLDivElement>(null);
+  const overviewChartRef = useRef<echarts.ECharts | null>(null);
+
+  useEffect(() => {
+    void loadInitial();
+    const unsub = api.onSyncProgress(handleSyncProgress);
+    return () => {
+      if (typeof unsub === "function") unsub();
+    };
+  }, [loadInitial, handleSyncProgress]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [toast, setToast]);
+
   return (
-    <div className="min-h-screen flex items-center justify-center">
-      <h1 className="text-xl font-semibold">GitCheckCommits</h1>
+    <div className="h-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <Sidebar
+        onOpenAddRemote={() => setAddRemoteOpen(true)}
+        onOpenAliases={() => setAliasesOpen(true)}
+        onOpenNoise={() => setNoiseOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <main className="flex-1 overflow-y-auto p-6 space-y-5">
+        {gitStatus && !gitStatus.available && (
+          <div className="rounded-lg border border-[#f85149]/60 bg-[#f85149]/10 p-4 flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-[#f85149]" />
+              <span>Git executable not found in PATH. Install Git or set a custom path in Settings.</span>
+            </div>
+            <button onClick={() => setSettingsOpen(true)} className="px-2.5 py-1 rounded border border-[#f85149]/60">
+              Open Settings
+            </button>
+          </div>
+        )}
+
+        {repos.length === 0 || selectedRepoIds.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
+            <FolderGit2 className="w-12 h-12 text-[var(--text-muted)]" />
+            <h1 className="text-lg font-semibold">GitCheckCommits</h1>
+            <p className="text-xs text-[var(--text-muted)]">
+              Add a local Git folder or paste a remote Git URL (GitHub, GitLab, Bitbucket, Gitea, self-hosted) in the
+              sidebar to explore contributor statistics, timelines, and file-level activity.
+            </p>
+          </div>
+        ) : (
+          <div ref={dashboardRef} className="space-y-5">
+            <FilterHeader onOpenExport={() => setExportOpen(true)} onOpenNoise={() => setNoiseOpen(true)} />
+            <OverviewCard onChartInstance={(inst) => (overviewChartRef.current = inst)} />
+            <ContributorGrid onOpenAliases={() => setAliasesOpen(true)} />
+          </div>
+        )}
+      </main>
+
+      <ContributorDrawer />
+      <AddRemoteModal open={addRemoteOpen} onClose={() => setAddRemoteOpen(false)} />
+      <AliasManagerModal open={aliasesOpen} onClose={() => setAliasesOpen(false)} />
+      <NoiseFilterModal open={noiseOpen} onClose={() => setNoiseOpen(false)} />
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        getDashboardEl={() => dashboardRef.current}
+        getOverviewChart={() => overviewChartRef.current}
+      />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs shadow-lg">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
