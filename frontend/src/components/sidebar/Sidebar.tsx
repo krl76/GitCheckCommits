@@ -46,7 +46,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
       const added = await api.addLocalRepo(dir, "");
       await refreshRepos();
       useAppStore.getState().selectOnlyRepo(added.id);
-      void api.syncRepo(added.id);
+      void api.syncRepo(added.id).catch((err) => setToast(String(err)));
     } catch (err) {
       setToast(String(err));
     }
@@ -155,7 +155,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
           <span>Repositories ({repos.length})</span>
           {selectedRepoIds.length > 0 && (
             <button
-              onClick={() => void api.syncRepos(selectedRepoIds)}
+              onClick={() => void api.syncRepos(selectedRepoIds).catch((err) => setToast(String(err)))}
               className="text-[11px] text-[#58a6ff] hover:underline flex items-center gap-1"
             >
               <RefreshCw className="w-3 h-3" /> Sync
@@ -189,11 +189,19 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                 </div>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
                   {busy ? (
-                    <button onClick={() => void api.cancelSync(r.id)} title="Cancel sync" className="text-[#f85149]">
+                    <button
+                      onClick={() => void api.cancelSync(r.id).catch((err) => setToast(String(err)))}
+                      title="Cancel sync"
+                      className="text-[#f85149]"
+                    >
                       <XCircle className="w-3.5 h-3.5" />
                     </button>
                   ) : (
-                    <button onClick={() => void api.syncRepo(r.id)} title="Sync" className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                    <button
+                      onClick={() => void api.syncRepo(r.id).catch((err) => setToast(String(err)))}
+                      title="Sync"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
                       <RefreshCw className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -215,7 +223,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                         if (tok === null) return;
                         try {
                           await api.updateRemoteToken(r.id, tok.trim());
-                          void api.syncRepo(r.id);
+                          void api.syncRepo(r.id).catch((err) => setToast(String(err)));
                         } catch (err) {
                           setToast(String(err));
                         }

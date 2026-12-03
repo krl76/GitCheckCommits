@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import { MoreHorizontal } from "lucide-react";
 import type { ContributorSummary, MetricType, TimeBucket } from "../../api/types";
@@ -36,8 +36,29 @@ export function ContributorCard({
   onMergeAlias,
 }: Props) {
   const cardRef = useRef<HTMLElement>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const avatarUrl = avatarsOnline && !imgFailed ? githubAvatarURL(contributor.primaryEmail) : null;
 
@@ -86,7 +107,7 @@ export function ContributorCard({
           </div>
         </div>
 
-        <div className="relative flex items-center gap-1.5 shrink-0">
+        <div ref={menuContainerRef} className="relative flex items-center gap-1.5 shrink-0">
           <span className="text-xs font-medium px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
             #{contributor.rank}
           </span>

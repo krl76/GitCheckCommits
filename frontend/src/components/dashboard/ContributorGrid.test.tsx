@@ -108,4 +108,25 @@ describe("ContributorGrid", () => {
 
     expect(screen.getByText("No contributions found in the selected range or filters.")).toBeTruthy();
   });
+
+  it("closes card overflow menu on outside click and Escape", () => {
+    const contributors = [{ ...makeContributor(0), displayName: "Alice" }];
+    useAppStore.setState({ dashboard: makeDashboard(contributors) });
+
+    render(<ContributorGrid onOpenAliases={vi.fn()} />);
+
+    const menuButton = screen.getByTitle("Card actions");
+
+    // Open and close via outside pointerdown
+    fireEvent.click(menuButton);
+    expect(screen.getByText("View details")).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByText("View details")).toBeNull();
+
+    // Open and close via Escape
+    fireEvent.click(menuButton);
+    expect(screen.getByText("Export card PNG")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("Export card PNG")).toBeNull();
+  });
 });
