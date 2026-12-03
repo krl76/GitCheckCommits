@@ -26,6 +26,12 @@ type SyncProgress struct {
 	Message          string `json:"message"`
 }
 
+// syncHandle tracks an active sync's cancellation function and completion signal.
+type syncHandle struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
 // Manager coordinates adding, removing, and incrementally syncing local and remote repositories.
 type Manager struct {
 	store      *store.Store
@@ -35,7 +41,7 @@ type Manager struct {
 	onProgress func(SyncProgress)
 
 	mu      sync.Mutex
-	cancels map[int64]context.CancelFunc
+	cancels map[int64]*syncHandle
 }
 
 // NewManager creates a repository Manager backed by st, runner, tokens, and cacheRoot.
@@ -46,7 +52,7 @@ func NewManager(st *store.Store, runner *gitexec.Runner, tokens keyring.TokenSto
 		tokens:     tokens,
 		cacheRoot:  cacheRoot,
 		onProgress: onProgress,
-		cancels:    make(map[int64]context.CancelFunc),
+		cancels:    make(map[int64]*syncHandle),
 	}
 }
 
@@ -58,7 +64,11 @@ func (m *Manager) emit(p SyncProgress) {
 
 // AddLocal validates and registers a local git working tree in read-only mode.
 func (m *Manager) AddLocal(ctx context.Context, path string, name string) (store.Repository, error) {
-	abs, err := filepath.Abs(strings.TrimSpace(path))
+	trimmed := strings.TrimSpace(path)
+	if trimmed == "" {
+		return store.Repository{}, errors.New("repository path is required")
+	}
+	abs, err := filepath.Abs(trimmed)
 	if err != nil {
 		return store.Repository{}, err
 	}
@@ -127,15 +137,16 @@ func (m *Manager) UpdateRemoteToken(ctx context.Context, repoID int64, token str
 
 // Remove cancels any active sync, deletes the repository metadata and token, and removes remote bare caches.
 func (m *Manager) Remove(ctx context.Context, repoID int64) error {
-	m.Cancel(repoID)
 	r, err := m.store.GetRepo(ctx, repoID)
 	if err != nil {
 		return err
 	}
-	_ = m.tokens.Delete(repoID)
 	if err := m.store.DeleteRepo(ctx, repoID); err != nil {
 		return err
 	}
+	// Wait for any in-flight sync (and its git child process) to exit before deleting the cache directory.
+	m.cancelAndWait(repoID)
+	_ = m.tokens.Delete(repoID)
 	// Strictly delete bare cache ONLY for remote repositories inside cacheRoot; never touch user's local folders.
 	if r.SourceType == "remote" && r.CachePath != "" && isUnderDir(m.cacheRoot, r.CachePath) {
 		_ = os.RemoveAll(r.CachePath)
@@ -147,32 +158,56 @@ func (m *Manager) Remove(ctx context.Context, repoID int64) error {
 func (m *Manager) Cancel(repoID int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if cancel, ok := m.cancels[repoID]; ok {
-		cancel()
-		delete(m.cancels, repoID)
+	if h, ok := m.cancels[repoID]; ok {
+		h.cancel()
+	}
+}
+
+func (m *Manager) cancelAndWait(repoID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cancelAndWaitLocked(repoID)
+}
+
+func (m *Manager) cancelAndWaitLocked(repoID int64) {
+	for {
+		prev, ok := m.cancels[repoID]
+		if !ok {
+			return
+		}
+		prev.cancel()
+		done := prev.done
+		m.mu.Unlock()
+		<-done
+		m.mu.Lock()
 	}
 }
 
 // Sync clones/fetches remote updates (if remote) and incrementally indexes branch commits into SQLite.
 func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
-	r, err := m.store.GetRepo(parentCtx, repoID)
-	if err != nil {
-		return err
-	}
-
 	ctx, cancel := context.WithCancel(parentCtx)
-	m.mu.Lock()
-	if prev, ok := m.cancels[repoID]; ok {
-		prev()
+	handle := &syncHandle{
+		cancel: cancel,
+		done:   make(chan struct{}),
 	}
-	m.cancels[repoID] = cancel
+	m.mu.Lock()
+	m.cancelAndWaitLocked(repoID)
+	m.cancels[repoID] = handle
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
-		delete(m.cancels, repoID)
+		if m.cancels[repoID] == handle {
+			delete(m.cancels, repoID)
+		}
 		m.mu.Unlock()
 		cancel()
+		close(handle.done)
 	}()
+
+	r, err := m.store.GetRepo(ctx, repoID)
+	if err != nil {
+		return err
+	}
 
 	var token string
 	if r.SourceType == "remote" && r.HasToken {
@@ -182,9 +217,16 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 	}
 
 	if r.SourceType == "remote" {
-		if _, statErr := os.Stat(r.CachePath); os.IsNotExist(statErr) {
+		headInfo, statErr := os.Stat(filepath.Join(r.CachePath, "HEAD"))
+		if statErr != nil || headInfo.IsDir() {
+			if isUnderDir(m.cacheRoot, r.CachePath) {
+				_ = os.RemoveAll(r.CachePath)
+			}
 			m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: "Cloning bare repository..."})
 			if _, err := m.runner.Run(ctx, "", token, "clone", "--bare", "--", r.SourceLocation, r.CachePath); err != nil {
+				if isUnderDir(m.cacheRoot, r.CachePath) {
+					_ = os.RemoveAll(r.CachePath)
+				}
 				return m.failSync(parentCtx, repoID, ctx, err)
 			}
 		} else {
