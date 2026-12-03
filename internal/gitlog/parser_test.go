@@ -17,6 +17,8 @@ func TestResolveRenamePathAndExtension(t *testing.T) {
 		"src/{a/b => c}/index.ts":     "src/c/index.ts",
 		"src/{ => sub}/file.py":       "src/sub/file.py",
 		"src/{sub => }/file.py":       "src/file.py",
+		"{sub => }/file.go":           "file.go",
+		"{ => sub}/file.go":           "sub/file.go",
 	}
 	for in, want := range cases {
 		if got := ResolveRenamePath(in); got != want {
@@ -129,5 +131,55 @@ func TestStreamRepoLogEmptyRepo(t *testing.T) {
 		if len(commits) != 0 {
 			t.Fatalf("StreamRepoLog(revSpec=%q) on empty repo returned %d commits, want 0", revSpec, len(commits))
 		}
+	}
+}
+
+func TestStreamRepoLogNonASCIIPaths(t *testing.T) {
+	runner := gitexec.NewRunner("")
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	mustGit := func(args ...string) {
+		t.Helper()
+		if _, err := runner.Run(ctx, dir, "", args...); err != nil {
+			t.Fatalf("git %v failed: %v", args, err)
+		}
+	}
+
+	mustGit("init", "-b", "main")
+	mustGit("config", "user.name", "Alice")
+	mustGit("config", "user.email", "alice@example.com")
+
+	if err := os.WriteFile(filepath.Join(dir, "документ.md"), []byte("# Привет\n"), 0o644); err != nil {
+		t.Fatalf("write non-ASCII file: %v", err)
+	}
+	mustGit("add", ".")
+	mustGit("commit", "-m", "add cyrillic doc")
+
+	var commits []ParsedCommit
+	err := StreamRepoLog(ctx, runner, dir, "--all", func(c ParsedCommit) error {
+		commits = append(commits, c)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("StreamRepoLog failed: %v", err)
+	}
+	if len(commits) != 1 || len(commits[0].Files) != 1 {
+		t.Fatalf("expected 1 commit with 1 file, got %+v", commits)
+	}
+	got := commits[0].Files[0]
+	if got.Path != "документ.md" || got.Extension != ".md" {
+		t.Fatalf("got Path=%q Extension=%q, want Path=%q Extension=%q", got.Path, got.Extension, "документ.md", ".md")
+	}
+}
+
+func TestParseHeaderLineSplitNPreservesFieldSepInSubject(t *testing.T) {
+	line := recordSep + "abc123" + fieldSep + "Alice" + fieldSep + "alice@example.com" + fieldSep + "1700000000" + fieldSep + "" + fieldSep + "part1" + fieldSep + "part2"
+	c := parseHeaderLine(line)
+	if c == nil {
+		t.Fatal("expected parsed commit, got nil")
+	}
+	if c.Subject != "part1"+fieldSep+"part2" {
+		t.Fatalf("Subject = %q, want %q", c.Subject, "part1"+fieldSep+"part2")
 	}
 }

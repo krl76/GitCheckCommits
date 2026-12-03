@@ -454,6 +454,20 @@ func (s *Store) ListAliasGroups(ctx context.Context) ([]AliasGroup, error) {
 }
 
 func (s *Store) SaveAliasGroup(ctx context.Context, g AliasGroup, source string) (AliasGroup, error) {
+	seen := make(map[string]bool)
+	cleaned := make([]string, 0, len(g.MemberEmails))
+	for _, m := range g.MemberEmails {
+		norm := strings.ToLower(strings.TrimSpace(m))
+		if norm == "" || seen[norm] {
+			continue
+		}
+		seen[norm] = true
+		cleaned = append(cleaned, norm)
+	}
+	if g.ID == 0 && len(cleaned) == 0 {
+		return AliasGroup{}, fmt.Errorf("alias group requires at least one member email")
+	}
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return AliasGroup{}, err
@@ -480,18 +494,13 @@ func (s *Store) SaveAliasGroup(ctx context.Context, g AliasGroup, source string)
 		}
 	}
 
-	seen := make(map[string]bool)
-	cleaned := make([]string, 0, len(g.MemberEmails))
-	for _, m := range g.MemberEmails {
-		norm := strings.ToLower(strings.TrimSpace(m))
-		if norm == "" || seen[norm] {
-			continue
-		}
-		seen[norm] = true
-		cleaned = append(cleaned, norm)
+	for _, norm := range cleaned {
 		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO alias_members(group_id, match_email_norm, source) VALUES (?, ?, ?)`, g.ID, norm, source); err != nil {
 			return AliasGroup{}, err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM alias_groups WHERE id NOT IN (SELECT DISTINCT group_id FROM alias_members)`); err != nil {
+		return AliasGroup{}, err
 	}
 	g.MemberEmails = cleaned
 	return g, tx.Commit()

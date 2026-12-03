@@ -42,8 +42,12 @@ func TestStartStream(t *testing.T) {
 func TestSanitizeURL(t *testing.T) {
 	cases := map[string]string{
 		"https://user:ghp_secret@github.com/krl76/repo.git": "https://github.com/krl76/repo.git",
+		"HTTPS://user:secret@github.com/krl76/repo.git":     "https://github.com/krl76/repo.git",
+		"http://user:pass@example.com/repo.git":             "http://example.com/repo.git",
 		"https://ghp_onlytoken@gitlab.com/team/app.git":     "https://gitlab.com/team/app.git",
 		"git@github.com:krl76/repo.git":                     "git@github.com:krl76/repo.git",
+		"ssh://git@github.com:22/krl76/repo.git":            "ssh://git@github.com:22/krl76/repo.git",
+		"ssh://git:secret@host/repo.git":                    "ssh://git@host/repo.git",
 		"  https://github.com/krl76/repo.git  ":             "https://github.com/krl76/repo.git",
 	}
 	for in, want := range cases {

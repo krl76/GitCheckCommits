@@ -249,6 +249,56 @@ func TestAppAliasesAndMailmap(t *testing.T) {
 	}
 }
 
+func TestAppImportMailmapTwiceNoDuplicatesOrOrphans(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+
+	mailmapContent := "Bob Canonical <bob@company.com> <bob.old@gmail.com>\nAlice Canonical <alice@company.com> <alice.old@gmail.com>\n"
+	repoDir := setupTestRepo(t, map[string]string{
+		"main.go":  "package main\n",
+		".mailmap": mailmapContent,
+	}, "Bob Old", "bob.old@gmail.com", "add mailmap")
+
+	r, err := app.AddLocalRepo(repoDir, "mailmap-repeat-repo")
+	if err != nil {
+		t.Fatalf("AddLocalRepo: %v", err)
+	}
+	if err := app.SyncRepo(r.ID); err != nil {
+		t.Fatalf("SyncRepo: %v", err)
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		count, err := app.ImportMailmap(r.ID)
+		if err != nil || count != 2 {
+			t.Fatalf("ImportMailmap attempt %d = (%d, %v), want (2, nil)", attempt, count, err)
+		}
+	}
+
+	state, err := app.ListAliases()
+	if err != nil {
+		t.Fatalf("ListAliases after repeated ImportMailmap: %v", err)
+	}
+	if len(state.Groups) != 2 {
+		t.Fatalf("expected exactly 2 alias groups with no orphans or duplicates, got %d: %+v", len(state.Groups), state.Groups)
+	}
+	seenEmail := make(map[string]bool)
+	for _, g := range state.Groups {
+		if len(g.MemberEmails) == 0 {
+			t.Fatalf("found empty orphan alias group: %+v", g)
+		}
+		if seenEmail[g.CanonicalEmail] {
+			t.Fatalf("found duplicate alias group for %q: %+v", g.CanonicalEmail, state.Groups)
+		}
+		seenEmail[g.CanonicalEmail] = true
+	}
+}
+
 func TestAppSettings(t *testing.T) {
 	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
 	if err != nil {

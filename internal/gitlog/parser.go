@@ -40,7 +40,7 @@ type ParsedCommit struct {
 
 // StreamRepoLog runs `git log --numstat` in repoPath for revSpec and invokes onCommit for each commit.
 func StreamRepoLog(ctx context.Context, runner *gitexec.Runner, repoPath string, revSpec string, onCommit func(ParsedCommit) error) error {
-	args := []string{"log"}
+	args := []string{"-c", "core.quotePath=false", "log"}
 	if strings.TrimSpace(revSpec) != "" {
 		args = append(args, revSpec)
 	}
@@ -116,7 +116,7 @@ func ParseStream(r io.Reader, onCommit func(ParsedCommit) error) error {
 }
 
 func parseHeaderLine(line string) *ParsedCommit {
-	parts := strings.Split(strings.TrimPrefix(line, recordSep), fieldSep)
+	parts := strings.SplitN(strings.TrimPrefix(line, recordSep), fieldSep, 6)
 	if len(parts) < 6 {
 		return nil
 	}
@@ -166,7 +166,7 @@ func ResolveRenamePath(raw string) string {
 			if arrow := strings.Index(inner, " => "); arrow != -1 {
 				newPart := inner[arrow+4:]
 				combined := s[:lBrace] + newPart + s[rBrace+1:]
-				return path.Clean(strings.ReplaceAll(combined, "//", "/"))
+				return strings.TrimPrefix(path.Clean(strings.ReplaceAll(combined, "//", "/")), "/")
 			}
 		}
 	}

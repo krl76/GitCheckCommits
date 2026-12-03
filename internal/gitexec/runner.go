@@ -135,6 +135,7 @@ func (r *Runner) prepareCmd(ctx context.Context, dir string, token string, args 
 		)
 	}
 	cmd.Env = env
+	setHideWindow(cmd)
 	return cmd
 }
 
@@ -175,14 +176,27 @@ func (r *Runner) StartStream(ctx context.Context, dir string, token string, args
 	}, nil
 }
 
-// SanitizeURL strips embedded userinfo credentials from HTTP/HTTPS remote URLs.
+// SanitizeURL strips embedded credentials from remote URLs while preserving usernames on non-HTTP(S) schemes such as ssh://.
 func SanitizeURL(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	u, err := url.Parse(trimmed)
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return trimmed
 	}
-	u.User = nil
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+		u.User = nil
+	default:
+		if u.User != nil {
+			if _, hasPass := u.User.Password(); hasPass {
+				if username := u.User.Username(); username != "" {
+					u.User = url.User(username)
+				} else {
+					u.User = nil
+				}
+			}
+		}
+	}
 	return u.String()
 }
 

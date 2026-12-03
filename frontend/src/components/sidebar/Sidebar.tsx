@@ -26,6 +26,9 @@ interface SidebarProps {
 export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSettings }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [wsName, setWsName] = useState("");
+  const [editingTokenRepoId, setEditingTokenRepoId] = useState<number | null>(null);
+  const [tokenDraft, setTokenDraft] = useState("");
+  const [savingToken, setSavingToken] = useState(false);
   const {
     repos,
     selectedRepoIds,
@@ -64,12 +67,30 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
   };
 
   const handleRemoveRepo = async (repoId: number) => {
+    if (editingTokenRepoId === repoId) {
+      setEditingTokenRepoId(null);
+      setTokenDraft("");
+    }
     try {
       await api.removeRepo(repoId);
       await refreshRepos();
       await refreshDashboard();
     } catch (err) {
       setToast(String(err));
+    }
+  };
+
+  const handleSaveToken = async (repoId: number) => {
+    setSavingToken(true);
+    try {
+      await api.updateRemoteToken(repoId, tokenDraft.trim());
+      setEditingTokenRepoId(null);
+      setTokenDraft("");
+      void api.syncRepo(repoId).catch((err) => setToast(String(err)));
+    } catch (err) {
+      setToast(String(err));
+    } finally {
+      setSavingToken(false);
     }
   };
 
@@ -187,7 +208,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                     {r.sourceType === "remote" ? "Remote" : "Local"} • {formatRelativeSync(r.lastSyncedAt)}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
+                <div className={`flex items-center gap-1 ${busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
                   {busy ? (
                     <button
                       onClick={() => void api.cancelSync(r.id).catch((err) => setToast(String(err)))}
@@ -214,24 +235,63 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                 <div className="mt-1 text-[10px] text-[#58a6ff] truncate">{prog.message}</div>
               )}
               {r.lastError && !busy && (
-                <div className="mt-1 flex items-center justify-between gap-1 text-[10px] text-[#f85149]">
-                  <span className="truncate" title={r.lastError}>{r.lastError}</span>
-                  {r.sourceType === "remote" && (
-                    <button
-                      onClick={async () => {
-                        const tok = window.prompt(`Enter Personal Access Token for ${r.name} (leave blank to clear):`);
-                        if (tok === null) return;
-                        try {
-                          await api.updateRemoteToken(r.id, tok.trim());
-                          void api.syncRepo(r.id).catch((err) => setToast(String(err)));
-                        } catch (err) {
-                          setToast(String(err));
-                        }
+                <div className="mt-1 space-y-1">
+                  <div className="flex items-center justify-between gap-1 text-[10px] text-[#f85149]">
+                    <span className="truncate" title={r.lastError}>{r.lastError}</span>
+                    {r.sourceType === "remote" && editingTokenRepoId !== r.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTokenRepoId(r.id);
+                          setTokenDraft("");
+                        }}
+                        className="shrink-0 underline text-[#58a6ff]"
+                      >
+                        Token
+                      </button>
+                    )}
+                  </div>
+                  {r.sourceType === "remote" && editingTokenRepoId === r.id && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSaveToken(r.id);
                       }}
-                      className="shrink-0 underline text-[#58a6ff]"
+                      className="flex items-center gap-1"
                     >
-                      Token
-                    </button>
+                      <input
+                        type="password"
+                        value={tokenDraft}
+                        onChange={(e) => setTokenDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            setEditingTokenRepoId(null);
+                            setTokenDraft("");
+                          }
+                        }}
+                        placeholder="PAT (blank to clear)"
+                        aria-label={`Personal Access Token for ${r.name}`}
+                        autoFocus
+                        className="min-w-0 flex-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingToken}
+                        className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTokenRepoId(null);
+                          setTokenDraft("");
+                        }}
+                        className="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        Cancel
+                      </button>
+                    </form>
                   )}
                 </div>
               )}

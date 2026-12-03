@@ -12,6 +12,7 @@ export function formatShortDate(unixSec: number): string {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -19,6 +20,7 @@ export function formatAxisMonth(unixSec: number): string {
   return new Date(unixSec * 1000).toLocaleDateString("en-US", {
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 

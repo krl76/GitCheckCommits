@@ -222,3 +222,43 @@ func TestStoreSpecificBranchQueryAppendDeleteAndSettings(t *testing.T) {
 		t.Fatalf("expected updated theme=light, got %q err=%v", updated, err)
 	}
 }
+
+func TestStoreSaveAliasGroupRejectsEmptyAndPrunesOrphans(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	if _, err := st.SaveAliasGroup(ctx, AliasGroup{
+		CanonicalName:  "Empty",
+		CanonicalEmail: "empty@example.com",
+		MemberEmails:   []string{"", "  "},
+	}, "manual"); err == nil {
+		t.Fatal("expected error when creating alias group with no valid member emails")
+	}
+
+	g1, err := st.SaveAliasGroup(ctx, AliasGroup{
+		CanonicalName:  "First",
+		CanonicalEmail: "a@example.com",
+		MemberEmails:   []string{"a@example.com", "b@example.com"},
+	}, "manual")
+	if err != nil || g1.ID == 0 {
+		t.Fatalf("SaveAliasGroup g1 failed: %v", err)
+	}
+
+	// Overlapping save steals all members of g1; g1 must be pruned instead of left as an empty group.
+	g2, err := st.SaveAliasGroup(ctx, AliasGroup{
+		CanonicalName:  "Second",
+		CanonicalEmail: "a@example.com",
+		MemberEmails:   []string{"a@example.com", "b@example.com"},
+	}, "mailmap")
+	if err != nil || g2.ID == 0 {
+		t.Fatalf("SaveAliasGroup g2 failed: %v", err)
+	}
+
+	groups, err := st.ListAliasGroups(ctx)
+	if err != nil {
+		t.Fatalf("ListAliasGroups failed: %v", err)
+	}
+	if len(groups) != 1 || groups[0].ID != g2.ID || len(groups[0].MemberEmails) != 2 {
+		t.Fatalf("expected only g2 with 2 members, got %+v", groups)
+	}
+}
