@@ -65,7 +65,31 @@ interface AppStoreState {
   applyTheme: (theme: "dark" | "light") => void;
 }
 
-export const useAppStore = create<AppStoreState>((set, get) => ({
+let dashboardRequestId = 0;
+let branchesRequestId = 0;
+
+export const useAppStore = create<AppStoreState>((set, get) => {
+  const fetchBranches = (repoIds: number[]) => {
+    const reqId = ++branchesRequestId;
+    if (repoIds.length === 0) {
+      set({ branches: [] });
+      return;
+    }
+    void api
+      .listBranches(repoIds)
+      .then((branches) => {
+        if (reqId === branchesRequestId) {
+          set({ branches });
+        }
+      })
+      .catch((err) => {
+        if (reqId === branchesRequestId) {
+          set({ toast: String(err) });
+        }
+      });
+  };
+
+  return {
   gitStatus: null,
   settings: { theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" },
   repos: [],
@@ -117,49 +141,60 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   loadInitial: async () => {
-    const [gitStatus, settings, repos, workspaces, aliases, noiseRules] = await Promise.all([
-      api.checkGitAvailable(),
-      api.getSettings(),
-      api.listRepos(),
-      api.listWorkspaces(),
-      api.listAliases(),
-      api.listNoiseRules(),
-    ]);
-    get().applyTheme(settings.theme);
-    const selected = repos.length > 0 ? [repos[0].id] : [];
-    const branches = selected.length > 0 ? await api.listBranches(selected) : [];
-    set({ gitStatus, settings, repos, selectedRepoIds: selected, workspaces, branches, aliases, noiseRules });
-    if (selected.length > 0) {
-      await get().refreshDashboard();
+    try {
+      const [gitStatus, settings, repos, workspaces, aliases, noiseRules] = await Promise.all([
+        api.checkGitAvailable(),
+        api.getSettings(),
+        api.listRepos(),
+        api.listWorkspaces(),
+        api.listAliases(),
+        api.listNoiseRules(),
+      ]);
+      get().applyTheme(settings.theme);
+      const selected = repos.length > 0 ? [repos[0].id] : [];
+      const branches = selected.length > 0 ? await api.listBranches(selected) : [];
+      set({ gitStatus, settings, repos, selectedRepoIds: selected, workspaces, branches, aliases, noiseRules });
+      if (selected.length > 0) {
+        await get().refreshDashboard();
+      }
+    } catch (err) {
+      set({ toast: String(err) });
     }
   },
 
   refreshRepos: async () => {
-    const [repos, workspaces, aliases] = await Promise.all([
-      api.listRepos(),
-      api.listWorkspaces(),
-      api.listAliases(),
-    ]);
-    const validIds = new Set(repos.map((r) => r.id));
-    let selected = get().selectedRepoIds.filter((id) => validIds.has(id));
-    if (selected.length === 0 && repos.length > 0) {
-      selected = [repos[0].id];
+    try {
+      const [repos, workspaces, aliases] = await Promise.all([
+        api.listRepos(),
+        api.listWorkspaces(),
+        api.listAliases(),
+      ]);
+      const validIds = new Set(repos.map((r) => r.id));
+      let selected = get().selectedRepoIds.filter((id) => validIds.has(id));
+      if (selected.length === 0 && repos.length > 0) {
+        selected = [repos[0].id];
+      }
+      const branches = selected.length > 0 ? await api.listBranches(selected) : [];
+      set({ repos, workspaces, aliases, selectedRepoIds: selected, branches });
+    } catch (err) {
+      set({ toast: String(err) });
     }
-    const branches = selected.length > 0 ? await api.listBranches(selected) : [];
-    set({ repos, workspaces, aliases, selectedRepoIds: selected, branches });
   },
 
   refreshDashboard: async () => {
+    const reqId = ++dashboardRequestId;
     const q = get().buildQuery();
     if (q.repoIds.length === 0) {
-      set({ dashboard: null });
+      set({ dashboard: null, loadingDashboard: false });
       return;
     }
     set({ loadingDashboard: true });
     try {
       const dashboard = await api.getDashboard(q);
+      if (reqId !== dashboardRequestId) return;
       set({ dashboard, loadingDashboard: false });
     } catch (err) {
+      if (reqId !== dashboardRequestId) return;
       set({ loadingDashboard: false, toast: String(err) });
     }
   },
@@ -168,23 +203,22 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const cur = get().selectedRepoIds;
     const next = cur.includes(repoId) ? cur.filter((id) => id !== repoId) : [...cur, repoId];
     set({ selectedRepoIds: next, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
-    if (next.length > 0) {
-      void api.listBranches(next).then((branches) => set({ branches }));
-    } else {
-      set({ branches: [], dashboard: null });
+    fetchBranches(next);
+    if (next.length === 0) {
+      set({ dashboard: null });
     }
     void get().refreshDashboard();
   },
 
   selectOnlyRepo: (repoId) => {
     set({ selectedRepoIds: [repoId], branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
-    void api.listBranches([repoId]).then((branches) => set({ branches }));
+    fetchBranches([repoId]);
     void get().refreshDashboard();
   },
 
   selectWorkspace: (ws) => {
     set({ selectedRepoIds: ws.repoIds, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
-    void api.listBranches(ws.repoIds).then((branches) => set({ branches }));
+    fetchBranches(ws.repoIds);
     void get().refreshDashboard();
   },
 
@@ -236,7 +270,11 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   handleSyncProgress: (p) => {
     set((state) => ({ syncProgress: { ...state.syncProgress, [p.repoId]: p } }));
     if (p.stage === "done" || p.stage === "error" || p.stage === "cancelled") {
-      void get().refreshRepos().then(() => get().refreshDashboard());
+      void get()
+        .refreshRepos()
+        .then(() => get().refreshDashboard())
+        .catch((err) => set({ toast: String(err) }));
     }
   },
-}));
+  };
+});

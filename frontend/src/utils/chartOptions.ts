@@ -8,6 +8,17 @@ function bucketVal(b: TimeBucket, metric: MetricType): number {
   return b.commits;
 }
 
+function chartTheme(isDark: boolean) {
+  return {
+    gridColor: isDark ? "#21262d" : "#e5e7eb",
+    labelColor: isDark ? "#8b949e" : "#656d76",
+    textColor: isDark ? "#e6edf3" : "#1f2328",
+    barColor: isDark ? "#1f6feb" : "#0969da",
+    tooltipBg: isDark ? "#161b22" : "#ffffff",
+    borderColor: isDark ? "#30363d" : "#d0d7de",
+  };
+}
+
 export function buildOverviewOption(
   buckets: TimeBucket[],
   metric: MetricType,
@@ -15,11 +26,7 @@ export function buildOverviewOption(
   endPercent: number,
   isDark: boolean
 ): EChartsOption {
-  const gridColor = isDark ? "#21262d" : "#e5e7eb";
-  const labelColor = isDark ? "#8b949e" : "#656d76";
-  const barColor = isDark ? "#1f6feb" : "#0969da";
-  const tooltipBg = isDark ? "#161b22" : "#ffffff";
-  const borderColor = isDark ? "#30363d" : "#d0d7de";
+  const { gridColor, labelColor, textColor, barColor, tooltipBg, borderColor } = chartTheme(isDark);
 
   return {
     animationDuration: 220,
@@ -30,7 +37,7 @@ export function buildOverviewOption(
       axisPointer: { type: "shadow" },
       backgroundColor: tooltipBg,
       borderColor,
-      textStyle: { color: isDark ? "#e6edf3" : "#1f2328", fontSize: 12 },
+      textStyle: { color: textColor, fontSize: 12 },
       formatter: (params: unknown) => {
         const list = Array.isArray(params) ? params : [params];
         const idx = (list[0] as { dataIndex?: number })?.dataIndex ?? 0;
@@ -104,11 +111,7 @@ export function buildMiniChartOption(
   metric: MetricType,
   isDark: boolean
 ): EChartsOption {
-  const gridColor = isDark ? "#21262d" : "#e5e7eb";
-  const labelColor = isDark ? "#8b949e" : "#656d76";
-  const barColor = isDark ? "#1f6feb" : "#0969da";
-  const tooltipBg = isDark ? "#161b22" : "#ffffff";
-  const borderColor = isDark ? "#30363d" : "#d0d7de";
+  const { gridColor, labelColor, textColor, barColor, tooltipBg, borderColor } = chartTheme(isDark);
   const yMax = Math.max(1, sharedMaxY);
 
   return {
@@ -120,7 +123,7 @@ export function buildMiniChartOption(
       axisPointer: { type: "shadow" },
       backgroundColor: tooltipBg,
       borderColor,
-      textStyle: { color: isDark ? "#e6edf3" : "#1f2328", fontSize: 11 },
+      textStyle: { color: textColor, fontSize: 11 },
       formatter: (params: unknown) => {
         const list = Array.isArray(params) ? params : [params];
         const idx = (list[0] as { dataIndex?: number })?.dataIndex ?? 0;
@@ -165,24 +168,29 @@ export function buildMiniChartOption(
 
 export function buildLanguageChartOption(langs: LanguageStat[], isDark: boolean): EChartsOption {
   const top = langs.slice(0, 10);
-  const labelColor = isDark ? "#e6edf3" : "#1f2328";
-  const muted = isDark ? "#8b949e" : "#656d76";
+  const { gridColor, labelColor, textColor, barColor, tooltipBg, borderColor } = chartTheme(isDark);
 
   return {
     animationDuration: 200,
     backgroundColor: "transparent",
     grid: { top: 8, left: 96, right: 48, bottom: 16 },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      backgroundColor: tooltipBg,
+      borderColor,
+      textStyle: { color: textColor, fontSize: 12 },
+    },
     xAxis: {
       type: "value",
-      axisLabel: { color: muted, fontSize: 11 },
-      splitLine: { lineStyle: { color: isDark ? "#21262d" : "#e5e7eb", type: "dashed" } },
+      axisLabel: { color: labelColor, fontSize: 11 },
+      splitLine: { lineStyle: { color: gridColor, type: "dashed" } },
     },
     yAxis: {
       type: "category",
       inverse: true,
       data: top.map((l) => l.language),
-      axisLabel: { color: labelColor, fontSize: 11 },
+      axisLabel: { color: textColor, fontSize: 11 },
       axisLine: { show: false },
       axisTick: { show: false },
     },
@@ -190,7 +198,7 @@ export function buildLanguageChartOption(langs: LanguageStat[], isDark: boolean)
       {
         type: "bar",
         data: top.map((l) => l.additions + l.deletions),
-        itemStyle: { color: isDark ? "#1f6feb" : "#0969da", borderRadius: [0, 3, 3, 0] },
+        itemStyle: { color: barColor, borderRadius: [0, 3, 3, 0] },
         barMaxWidth: 18,
       },
     ],
