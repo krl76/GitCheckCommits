@@ -2,14 +2,15 @@ import { useEffect, useState } from "react";
 import { X, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { api } from "../../api/client";
 import type { ContributorDetailResponse } from "../../api/types";
-import { useAppStore } from "../../store/useAppStore";
+import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import { formatCount, formatShortDate } from "../../utils/format";
 import { AuthorAvatar } from "../common/AuthorAvatar";
 import { LanguageChart } from "../charts/LanguageChart";
 import { useEscapeKey } from "../modals/useEscapeKey";
 
 export function ContributorDrawer() {
-  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, dashboard, setToast } = useAppStore();
+  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, repos, selectedRepoIds, dashboard, setToast } = useAppStore();
+  const commitsOnly = isCommitsOnlySelection(repos ?? [], selectedRepoIds ?? []);
   const [tab, setTab] = useState<"commits" | "files" | "languages">("commits");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState<{ authorKey: string | null; text: string }>({
@@ -96,8 +97,12 @@ export function ContributorDrawer() {
                 <div className="text-xs text-[var(--text-muted)]">{detail.summary.primaryEmail}</div>
                 <div className="text-xs flex gap-3 mt-1">
                   <span>{formatCount(detail.summary.commits)} commits</span>
-                  <span className="text-[var(--stat-add)]">{formatCount(detail.summary.additions)} ++</span>
-                  <span className="text-[var(--stat-del)]">{formatCount(detail.summary.deletions)} --</span>
+                  {!commitsOnly && (
+                    <>
+                      <span className="text-[var(--stat-add)]">{formatCount(detail.summary.additions)} ++</span>
+                      <span className="text-[var(--stat-del)]">{formatCount(detail.summary.deletions)} --</span>
+                    </>
+                  )}
                 </div>
                 {detail.summary.repoBreakdown.length > 1 && (
                   <div className="flex flex-wrap gap-1 mt-2">
@@ -106,7 +111,8 @@ export function ContributorDrawer() {
                         key={rb.repoId}
                         className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-muted)]"
                       >
-                        {rb.repoName}: {rb.commits} commits (+{formatCount(rb.additions)} / -{formatCount(rb.deletions)})
+                        {rb.repoName}: {rb.commits} commits
+                        {!commitsOnly ? ` (+${formatCount(rb.additions)} / -${formatCount(rb.deletions)})` : ""}
                       </span>
                     ))}
                   </div>
@@ -184,29 +190,37 @@ export function ContributorDrawer() {
                             </div>
                           </div>
                         </div>
-                        <div className="flex gap-2 shrink-0 font-mono">
-                          <span className="text-[var(--stat-add)]">+{c.additions}</span>
-                          <span className="text-[var(--stat-del)]">-{c.deletions}</span>
-                        </div>
+                        {!commitsOnly && (
+                          <div className="flex gap-2 shrink-0 font-mono">
+                            <span className="text-[var(--stat-add)]">+{c.additions}</span>
+                            <span className="text-[var(--stat-del)]">-{c.deletions}</span>
+                          </div>
+                        )}
                       </div>
 
                       {isOpen && (
                         <div className="mt-2 ml-5 space-y-1 border-t border-[var(--border-default)] pt-2">
-                          {c.files.map((f, idx) => (
-                            <div key={idx} className={`flex justify-between gap-2 text-[11px] ${f.isNoisy ? "opacity-50 line-through" : ""}`}>
-                              <span className="font-mono truncate">{f.filePath}</span>
-                              <span className="shrink-0 font-mono">
-                                {f.isBinary ? (
-                                  <span className="text-[var(--text-muted)]">binary</span>
-                                ) : (
-                                  <>
-                                    <span className="text-[var(--stat-add)] mr-1.5">+{f.additions}</span>
-                                    <span className="text-[var(--stat-del)]">-{f.deletions}</span>
-                                  </>
-                                )}
-                              </span>
+                          {c.files.length === 0 ? (
+                            <div className="text-[11px] text-[var(--text-muted)]">
+                              {commitsOnly ? "File stats are not downloaded in Commits Only mode." : "No file changes recorded."}
                             </div>
-                          ))}
+                          ) : (
+                            c.files.map((f, idx) => (
+                              <div key={idx} className={`flex justify-between gap-2 text-[11px] ${f.isNoisy ? "opacity-50 line-through" : ""}`}>
+                                <span className="font-mono truncate">{f.filePath}</span>
+                                <span className="shrink-0 font-mono">
+                                  {f.isBinary ? (
+                                    <span className="text-[var(--text-muted)]">binary</span>
+                                  ) : (
+                                    <>
+                                      <span className="text-[var(--stat-add)] mr-1.5">+{f.additions}</span>
+                                      <span className="text-[var(--stat-del)]">-{f.deletions}</span>
+                                    </>
+                                  )}
+                                </span>
+                              </div>
+                            ))
+                          )}
                         </div>
                       )}
                     </div>
@@ -216,7 +230,12 @@ export function ContributorDrawer() {
           )}
 
           {!loading && detail && tab === "files" && (
-            <div className="space-y-5 text-xs">
+            commitsOnly ? (
+              <div className="p-4 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
+                File and directory breakdowns are unavailable in <b>Commits Only</b> mode because file blobs are not downloaded.
+              </div>
+            ) : (
+              <div className="space-y-5 text-xs">
               <div>
                 <h3 className="font-semibold mb-2">Top Directories</h3>
                 <div className="space-y-1.5">
@@ -249,10 +268,16 @@ export function ContributorDrawer() {
                 </div>
               </div>
             </div>
+            )
           )}
 
           {!loading && detail && tab === "languages" && (
-            <div className="space-y-4 text-xs">
+            commitsOnly ? (
+              <div className="p-4 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
+                Language statistics are unavailable in <b>Commits Only</b> mode because file extensions and line counts are not downloaded.
+              </div>
+            ) : (
+              <div className="space-y-4 text-xs">
               <LanguageChart langs={detail.languages} isDark={settings.theme === "dark"} />
               <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-md">
                 {detail.languages.map((l) => (
@@ -270,6 +295,7 @@ export function ContributorDrawer() {
                 ))}
               </div>
             </div>
+            )
           )}
         </div>
       </div>

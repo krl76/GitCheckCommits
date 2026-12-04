@@ -65,6 +65,12 @@ interface AppStoreState {
   applyTheme: (theme: "dark" | "light") => void;
 }
 
+export function isCommitsOnlySelection(repos: Repository[], selectedRepoIds: number[]): boolean {
+  if (selectedRepoIds.length === 0) return false;
+  const selected = repos.filter((r) => selectedRepoIds.includes(r.id));
+  return selected.length > 0 && selected.every((r) => r.cloneMode === "commits_only");
+}
+
 let dashboardRequestId = 0;
 let branchesRequestId = 0;
 
@@ -174,8 +180,17 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       if (selected.length === 0 && repos.length > 0) {
         selected = [repos[0].id];
       }
+      const selectedRepos = repos.filter((r) => selected.includes(r.id));
+      const commitsOnly = selectedRepos.length > 0 && selectedRepos.every((r) => r.cloneMode === "commits_only");
       const branches = selected.length > 0 ? await api.listBranches(selected) : [];
-      set({ repos, workspaces, aliases, selectedRepoIds: selected, branches });
+      set((state) => ({
+        repos,
+        workspaces,
+        aliases,
+        selectedRepoIds: selected,
+        branches,
+        metric: commitsOnly && state.metric !== "commits" ? "commits" : state.metric,
+      }));
     } catch (err) {
       set({ toast: String(err) });
     }
@@ -202,7 +217,16 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   toggleRepoSelection: (repoId) => {
     const cur = get().selectedRepoIds;
     const next = cur.includes(repoId) ? cur.filter((id) => id !== repoId) : [...cur, repoId];
-    set({ selectedRepoIds: next, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    const commitsOnly = isCommitsOnlySelection(get().repos, next);
+    set((state) => ({
+      selectedRepoIds: next,
+      branchMode: "default",
+      branchName: "",
+      fromUnix: null,
+      toUnix: null,
+      periodPreset: "all",
+      metric: commitsOnly && state.metric !== "commits" ? "commits" : state.metric,
+    }));
     fetchBranches(next);
     if (next.length === 0) {
       set({ dashboard: null });
@@ -211,13 +235,32 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   },
 
   selectOnlyRepo: (repoId) => {
-    set({ selectedRepoIds: [repoId], branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
-    fetchBranches([repoId]);
+    const next = [repoId];
+    const commitsOnly = isCommitsOnlySelection(get().repos, next);
+    set((state) => ({
+      selectedRepoIds: next,
+      branchMode: "default",
+      branchName: "",
+      fromUnix: null,
+      toUnix: null,
+      periodPreset: "all",
+      metric: commitsOnly && state.metric !== "commits" ? "commits" : state.metric,
+    }));
+    fetchBranches(next);
     void get().refreshDashboard();
   },
 
   selectWorkspace: (ws) => {
-    set({ selectedRepoIds: ws.repoIds, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    const commitsOnly = isCommitsOnlySelection(get().repos, ws.repoIds);
+    set((state) => ({
+      selectedRepoIds: ws.repoIds,
+      branchMode: "default",
+      branchName: "",
+      fromUnix: null,
+      toUnix: null,
+      periodPreset: "all",
+      metric: commitsOnly && state.metric !== "commits" ? "commits" : state.metric,
+    }));
     fetchBranches(ws.repoIds);
     void get().refreshDashboard();
   },

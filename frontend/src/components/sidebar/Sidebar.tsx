@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  FolderOpen,
   FolderPlus,
   Globe,
   RefreshCw,
@@ -77,6 +78,14 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
       await api.removeRepo(repoId);
       await refreshRepos();
       await refreshDashboard();
+    } catch (err) {
+      setToast(String(err));
+    }
+  };
+
+  const handleRevealRepo = async (repoId: number) => {
+    try {
+      await api.openRepoLocation(repoId);
     } catch (err) {
       setToast(String(err));
     }
@@ -215,10 +224,18 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                   </div>
                   <div className="text-[10px] text-[var(--text-muted)] truncate">
                     {r.ownerName ? `${r.ownerName} • ` : ""}
-                    {r.sourceType === "remote" ? "Remote" : "Local"} • {formatRelativeSync(r.lastSyncedAt)}
+                    {r.sourceType === "remote" ? (r.cloneMode === "commits_only" ? "Remote (commits)" : "Remote") : "Local"} •{" "}
+                    {formatRelativeSync(r.lastSyncedAt)}
                   </div>
                 </div>
                 <div className={`flex items-center gap-1 ${busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
+                  <button
+                    onClick={() => void handleRevealRepo(r.id)}
+                    title={r.sourceType === "remote" ? `Show cache on disk (${r.cachePath})` : `Show folder (${r.cachePath})`}
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                  </button>
                   {busy ? (
                     <button
                       onClick={() => void api.cancelSync(r.id).catch((err) => setToast(String(err)))}
@@ -236,7 +253,11 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                       <RefreshCw className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  <button onClick={() => void handleRemoveRepo(r.id)} title="Remove" className="text-[var(--text-muted)] hover:text-[#f85149]">
+                  <button
+                    onClick={() => void handleRemoveRepo(r.id)}
+                    title={r.sourceType === "remote" ? "Remove repository & delete local cache" : "Remove repository from list"}
+                    className="text-[var(--text-muted)] hover:text-[#f85149]"
+                  >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>

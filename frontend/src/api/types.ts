@@ -4,12 +4,15 @@ export interface GitStatus {
   binaryPath: string;
 }
 
+export type CloneMode = "full" | "commits_only";
+
 export interface Repository {
   id: number;
   name: string;
   sourceType: "local" | "remote";
   sourceLocation: string;
   cachePath: string;
+  cloneMode?: CloneMode;
   defaultBranch: string;
   ownerName?: string;
   ownerAvatarUrl?: string;
@@ -17,6 +20,17 @@ export interface Repository {
   lastSyncedAt: number | null;
   lastError: string;
   createdAt: number;
+}
+
+export interface RemoteRepoPreview {
+  reachable: boolean;
+  sanitizedUrl: string;
+  name: string;
+  ownerName: string;
+  ownerAvatarUrl: string;
+  defaultBranch: string;
+  branchCount: number;
+  error: string;
 }
 
 export interface SyncProgress {

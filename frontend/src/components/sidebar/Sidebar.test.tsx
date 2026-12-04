@@ -8,6 +8,7 @@ vi.mock("../../api/client", () => ({
     saveWorkspace: vi.fn(),
     deleteWorkspace: vi.fn(),
     removeRepo: vi.fn(),
+    openRepoLocation: vi.fn().mockResolvedValue("/cache/private-repo.git"),
     syncRepo: vi.fn().mockResolvedValue(undefined),
     syncRepos: vi.fn().mockResolvedValue(undefined),
     cancelSync: vi.fn().mockResolvedValue(undefined),
@@ -40,6 +41,7 @@ describe("Sidebar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.updateRemoteToken).mockResolvedValue(undefined);
+    vi.mocked(api.openRepoLocation).mockResolvedValue("/cache/private-repo.git");
     vi.mocked(api.syncRepo).mockResolvedValue(undefined);
     vi.mocked(api.cancelSync).mockResolvedValue(undefined);
     useAppStore.setState({
@@ -145,5 +147,31 @@ describe("Sidebar", () => {
 
     fireEvent.click(cancelButton);
     expect(api.cancelSync).toHaveBeenCalledWith(7);
+  });
+
+  it("shows commits-only label and reveals repository location on click", async () => {
+    useAppStore.setState({
+      repos: [makeRemoteRepo({ cloneMode: "commits_only", lastError: "" })],
+      selectedRepoIds: [7],
+    });
+
+    render(
+      <Sidebar
+        onOpenAddRemote={vi.fn()}
+        onOpenAliases={vi.fn()}
+        onOpenNoise={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Remote \(commits\)/)).toBeTruthy();
+
+    const revealBtn = screen.getByTitle(/Show cache on disk/);
+    await act(async () => {
+      fireEvent.click(revealBtn);
+      await Promise.resolve();
+    });
+
+    expect(api.openRepoLocation).toHaveBeenCalledWith(7);
   });
 });

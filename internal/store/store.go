@@ -75,6 +75,11 @@ func (s *Store) migrateColumns(ctx context.Context) error {
 			return err
 		}
 	}
+	if !existing["clone_mode"] {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE repositories ADD COLUMN clone_mode TEXT NOT NULL DEFAULT 'full'`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -108,10 +113,13 @@ func (s *Store) CreateRepo(ctx context.Context, r Repository) (Repository, error
 	if r.CreatedAt == 0 {
 		r.CreatedAt = now
 	}
+	if r.CloneMode == "" {
+		r.CloneMode = "full"
+	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO repositories(name, source_type, source_location, cache_path, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.Name, r.SourceType, r.SourceLocation, r.CachePath, r.DefaultBranch, r.OwnerName, r.OwnerAvatarURL, boolToInt(r.HasToken), r.LastSyncedAt, r.LastError, r.CreatedAt,
+		INSERT INTO repositories(name, source_type, source_location, cache_path, clone_mode, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.Name, r.SourceType, r.SourceLocation, r.CachePath, r.CloneMode, r.DefaultBranch, r.OwnerName, r.OwnerAvatarURL, boolToInt(r.HasToken), r.LastSyncedAt, r.LastError, r.CreatedAt,
 	)
 	if err != nil {
 		return Repository{}, err
@@ -122,14 +130,14 @@ func (s *Store) CreateRepo(ctx context.Context, r Repository) (Repository, error
 
 func (s *Store) GetRepo(ctx context.Context, id int64) (Repository, error) {
 	row := s.db.QueryRowContext(ctx, `
-		SELECT id, name, source_type, source_location, cache_path, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at
+		SELECT id, name, source_type, source_location, cache_path, clone_mode, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at
 		FROM repositories WHERE id = ?`, id)
 	return scanRepo(row)
 }
 
 func (s *Store) ListRepos(ctx context.Context) ([]Repository, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, source_type, source_location, cache_path, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at
+		SELECT id, name, source_type, source_location, cache_path, clone_mode, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, created_at
 		FROM repositories ORDER BY name COLLATE NOCASE ASC`)
 	if err != nil {
 		return nil, err
@@ -770,8 +778,11 @@ func scanRepo(r rowScanner) (Repository, error) {
 	var repo Repository
 	var hasTok int
 	var synced sql.NullInt64
-	if err := r.Scan(&repo.ID, &repo.Name, &repo.SourceType, &repo.SourceLocation, &repo.CachePath, &repo.DefaultBranch, &repo.OwnerName, &repo.OwnerAvatarURL, &hasTok, &synced, &repo.LastError, &repo.CreatedAt); err != nil {
+	if err := r.Scan(&repo.ID, &repo.Name, &repo.SourceType, &repo.SourceLocation, &repo.CachePath, &repo.CloneMode, &repo.DefaultBranch, &repo.OwnerName, &repo.OwnerAvatarURL, &hasTok, &synced, &repo.LastError, &repo.CreatedAt); err != nil {
 		return Repository{}, err
+	}
+	if repo.CloneMode == "" {
+		repo.CloneMode = "full"
 	}
 	repo.HasToken = hasTok == 1
 	if synced.Valid {
