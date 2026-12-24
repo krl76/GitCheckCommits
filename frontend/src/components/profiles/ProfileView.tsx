@@ -337,6 +337,8 @@ export function ProfileView() {
   const profileRef = useRef<HTMLDivElement>(null);
   const trackMenuRef = useRef<HTMLDivElement>(null);
   const inFlightYearRef = useRef<Set<string>>(new Set());
+  /* years whose fetch failed or returned nothing: never asked for again */
+  const failedYearsRef = useRef<Set<string>>(new Set());
   const inFlightRangeRef = useRef<Set<string>>(new Set());
 
   const activeProfileId = selectedProfileIds[0];
@@ -487,12 +489,73 @@ export function ProfileView() {
       .sort((a, b) => b.year.localeCompare(a.year));
   }, [detail?.activity, profile, yearCache]);
 
+  /*
+   * "All" means the whole account history, not the last 365 days that
+   * GraphQL returns by default: every year chip is fetched once and merged by
+   * day (the cached year wins over the default payload where they overlap).
+   */
+  const allPeriodActivity = useMemo(() => {
+    const byDay = new Map<string, GitHubProfileActivity>();
+    for (const item of detail?.activity ?? []) {
+      byDay.set(item.dayBucket, item);
+    }
+    for (const y of availableYears) {
+      const cached = profile ? yearCache[`${profile.id}:${y.year}`] : undefined;
+      if (!cached) continue;
+      for (const item of cached.activity) {
+        byDay.set(item.dayBucket, item);
+      }
+    }
+    return Array.from(byDay.values()).sort((a, b) => a.dayBucket.localeCompare(b.dayBucket));
+  }, [detail?.activity, availableYears, profile, yearCache]);
+
+  useEffect(() => {
+    if (selectedYear !== "all" || hasCustomRange) return;
+    if (!profile?.hasToken) return;
+    if (typeof api.fetchGitHubYearActivity !== "function") return;
+    const missing = availableYears
+      .map((y) => Number(y.year))
+      .filter((year) => {
+        const key = `${profile.id}:${year}`;
+        return (
+          !yearCache[key] &&
+          !inFlightYearRef.current.has(key) &&
+          !failedYearsRef.current.has(key)
+        );
+      });
+    if (missing.length === 0) return;
+    for (const year of missing) {
+      const key = `${profile.id}:${year}`;
+      inFlightYearRef.current.add(key);
+      void api
+        .fetchGitHubYearActivity(profile.id, year)
+        .then((payload) => {
+          if (!payload) {
+            failedYearsRef.current.add(key);
+            return;
+          }
+          setYearCache((prev) => ({ ...prev, [key]: payload }));
+        })
+        .catch(() => {
+          // A year the token cannot read stays out of the merged history and
+          // is not retried, or a failing call would re-trigger this effect.
+          failedYearsRef.current.add(key);
+        })
+        .finally(() => {
+          inFlightYearRef.current.delete(key);
+        });
+    }
+  }, [selectedYear, hasCustomRange, profile, availableYears, yearCache]);
+
   const filteredActivity = useMemo(() => {
     if (hasCustomRange && activeRangeData) {
       return activeRangeData.activity;
     }
     if (selectedYear !== "all" && activeYearData) {
       return activeYearData.activity;
+    }
+    if (selectedYear === "all" && !hasCustomRange) {
+      return allPeriodActivity;
     }
     const items = detail?.activity ?? [];
     return items.filter((item) => {
@@ -503,7 +566,7 @@ export function ProfileView() {
       if (dateTo && item.dayBucket > dateTo) return false;
       return true;
     });
-  }, [detail?.activity, hasCustomRange, activeRangeData, activeYearData, selectedYear, dateFrom, dateTo]);
+  }, [allPeriodActivity, detail?.activity, hasCustomRange, activeRangeData, activeYearData, selectedYear, dateFrom, dateTo]);
 
   const filteredActivityTotal = useMemo(
     () =>
@@ -1402,8 +1465,18 @@ export function ProfileView() {
                 aria-label={t("contributionHeatmapLabel")}
                 onKeyDown={handleHeatKeyDown}
                 data-testid="contribution-heatmap"
-                className="inline-grid grid-flow-col gap-1"
-                style={{ gridTemplateRows:"repeat(7, minmax(0, 1fr))" }}
+                /*
+                 * Cells are fluid squares, not fixed 28px boxes: one year (53
+                 * columns) divides the panel width and needs no scrolling;
+                 * "All" over a multi-year history keeps a 10px floor and
+                 * scrolls sideways instead of shrinking to hairlines.
+                 */
+                className="grid grid-flow-col gap-[3px] w-full"
+                style={{
+                  gridTemplateRows: "repeat(7, auto)",
+                  gridAutoColumns:
+                    contributionStats.weeks.length > 53 ? "minmax(10px, 1fr)" : "minmax(0, 1fr)",
+                }}
                 onMouseLeave={() => setHoveredCell(null)}
               >
                 {contributionStats.weeks.map((week, wIdx) =>
@@ -1433,7 +1506,7 @@ export function ProfileView() {
                           })
                         }
                         onClick={() => toggleSelectedDay(cell.date)}
-                        className={`min-h-7 min-w-7 p-0 text-xs rounded-md rounded-[2px] cursor-pointer transition-transform hover:scale-125 ${
+                        className={`aspect-square w-full p-0 rounded-[2px] cursor-pointer transition-transform hover:scale-125 ${
                           selectedDay === cell.date
                             ?"ring-1 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--bg-surface)]"
                             : ""
@@ -1441,7 +1514,7 @@ export function ProfileView() {
                         style={{ backgroundColor: heatCellColor(cell.commits, contributionStats.maxCommits) }}
                       />
                     ) : (
-                      <div key={`${wIdx}-${dIdx}`} className="w-2.5 h-2.5" />
+                      <div key={`${wIdx}-${dIdx}`} className="aspect-square w-full" />
                     )
                   )
                 )}
