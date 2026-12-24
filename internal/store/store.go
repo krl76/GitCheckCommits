@@ -720,6 +720,37 @@ func (s *Store) UpsertCommitsBatch(ctx context.Context, repoID int64, commits []
 
 const daySeconds int64 = 86400
 
+// CommitOffset is one commit's author UTC offset in minutes.
+type CommitOffset struct {
+	SHA       string
+	OffsetMin int
+}
+
+// UpdateCommitOffsets writes author UTC offsets onto rows indexed before the
+// author_offset_min column existed (they hold 0, which makes the "author
+// timezone" mode behave like UTC). Unknown SHAs are ignored.
+func (s *Store) UpdateCommitOffsets(ctx context.Context, repoID int64, offsets []CommitOffset) error {
+	if len(offsets) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, `UPDATE commits SET author_offset_min = ? WHERE repo_id = ? AND sha = ? AND author_offset_min <> ?`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, o := range offsets {
+		if _, err := stmt.ExecContext(ctx, o.OffsetMin, repoID, o.SHA, o.OffsetMin); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func commitDay(ts int64) int64 {
 	return ts - ((ts%daySeconds)+daySeconds)%daySeconds
 }

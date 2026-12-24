@@ -205,6 +205,12 @@ func (a *App) startup(ctx context.Context) {
 		a.repoMgr.SetRenameDetection(false)
 	}
 	a.repoMgr.BackfillMissingOwners(ctx)
+	/* reads author dates only, so it is cheap enough to run off the startup path */
+	go func() {
+		bg := context.Background()
+		a.repoMgr.BackfillAuthorOffsets(bg)
+		a.repoMgr.RefreshDefaultBranches(bg)
+	}()
 	if installPath != "" {
 		_ = updater.ConfirmUpdateStartup(installPath)
 	}

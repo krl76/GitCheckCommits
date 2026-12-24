@@ -71,8 +71,10 @@ func (a *App) GetSettings() (AppSettings, error) {
 	}
 	detectRenamesSetting, _ := a.store.GetSetting(a.ctx, "detect_renames")
 	timezoneMode, _ := a.store.GetSetting(a.ctx, "timezone_mode")
-	if timezoneMode != "author" {
-		timezoneMode = "utc"
+	if timezoneMode != "utc" && timezoneMode != "author" {
+		// Unset means "follow the author's own UTC offset", the way GitHub's
+		// contribution calendar does; UTC is the explicit opt-out.
+		timezoneMode = "author"
 	}
 	return AppSettings{
 		Theme:                theme,

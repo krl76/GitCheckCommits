@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -390,12 +391,10 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 	if err != nil {
 		return m.failSync(parentCtx, repoID, ctx, err)
 	}
-	defBranch := m.detectDefaultBranch(ctx, r.CachePath)
-	if defBranch == "" {
-		for name := range branches {
-			defBranch = name
-			break
-		}
+	defBranch := m.resolveDefaultBranch(ctx, r.CachePath, r.DefaultBranch, branches)
+
+	if err := m.backfillAuthorOffsets(ctx, repoID, r.CachePath); err != nil {
+		return m.failSync(parentCtx, repoID, ctx, err)
 	}
 
 	storedTips, err := m.store.GetBranchTips(ctx, repoID)
@@ -573,18 +572,134 @@ func (m *Manager) listBranches(ctx context.Context, repoPath string) (map[string
 	return branches, nil
 }
 
+// detectDefaultBranch picks the branch a repository is "about": the remote's
+// HEAD when there is one, then main/master, and only then whatever happens to
+// be checked out. Using HEAD first made the default branch follow the working
+// copy, so switching to a feature branch in an IDE silently changed the
+// dashboard.
 func (m *Manager) detectDefaultBranch(ctx context.Context, repoPath string) string {
-	if out, err := m.runner.Run(ctx, repoPath, "", "symbolic-ref", "--short", "HEAD"); err == nil {
-		if b := strings.TrimSpace(out); b != "" {
+	if b := m.remoteDefaultBranch(ctx, repoPath); b != "" {
+		return b
+	}
+	for _, candidate := range []string{"main", "master"} {
+		if _, err := m.runner.Run(ctx, repoPath, "", "rev-parse", "--verify", "--quiet", "refs/heads/"+candidate); err == nil {
+			return candidate
+		}
+	}
+	return m.currentBranch(ctx, repoPath)
+}
+
+// remoteDefaultBranch reports where refs/remotes/origin/HEAD points, if it does.
+func (m *Manager) remoteDefaultBranch(ctx context.Context, repoPath string) string {
+	out, err := m.runner.Run(ctx, repoPath, "", "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(strings.TrimSpace(out), "origin/")
+}
+
+func (m *Manager) currentBranch(ctx context.Context, repoPath string) string {
+	out, err := m.runner.Run(ctx, repoPath, "", "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+// resolveDefaultBranch keeps the stored default branch stable across syncs: it
+// is only replaced when the repository itself names a different one (origin/HEAD
+// or main/master) or when the stored branch no longer exists.
+func (m *Manager) resolveDefaultBranch(ctx context.Context, repoPath, stored string, branches map[string]string) string {
+	if b := m.remoteDefaultBranch(ctx, repoPath); b != "" {
+		if _, ok := branches[b]; ok {
 			return b
 		}
 	}
 	for _, candidate := range []string{"main", "master"} {
-		if _, err := m.runner.Run(ctx, repoPath, "", "rev-parse", "--verify", "refs/heads/"+candidate); err == nil {
+		if _, ok := branches[candidate]; ok {
 			return candidate
 		}
 	}
+	if _, ok := branches[stored]; ok && stored != "" {
+		return stored
+	}
+	if b := m.currentBranch(ctx, repoPath); b != "" {
+		if _, ok := branches[b]; ok {
+			return b
+		}
+	}
+	names := make([]string, 0, len(branches))
+	for name := range branches {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	if len(names) > 0 {
+		return names[0]
+	}
 	return ""
+}
+
+// authorOffsetsKey marks a repository whose author UTC offsets have been read.
+const authorOffsetsKey = "author_offsets_backfilled_%d"
+
+// backfillAuthorOffsets fills author_offset_min for commits indexed before the
+// column existed. Rows written by earlier versions hold 0, which made the
+// "author timezone" setting a no-op and shifted every hour-of-day insight by
+// the author's UTC offset. Runs once per repository.
+func (m *Manager) backfillAuthorOffsets(ctx context.Context, repoID int64, repoPath string) error {
+	key := fmt.Sprintf(authorOffsetsKey, repoID)
+	if v, err := m.store.GetSetting(ctx, key); err == nil && v == "1" {
+		return nil
+	}
+	offsets := make([]store.CommitOffset, 0, 1024)
+	err := gitlog.StreamAuthorOffsets(ctx, m.runner, repoPath, "--all", func(o gitlog.AuthorOffset) error {
+		offsets = append(offsets, store.CommitOffset{SHA: o.SHA, OffsetMin: o.OffsetMin})
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := m.store.UpdateCommitOffsets(ctx, repoID, offsets); err != nil {
+		return err
+	}
+	return m.store.SetSetting(ctx, key, "1")
+}
+
+// RefreshDefaultBranches corrects repositories whose stored default branch was
+// taken from the working copy's HEAD (an older version did that) and no longer
+// matches what the repository itself says.
+func (m *Manager) RefreshDefaultBranches(ctx context.Context) {
+	repos, err := m.store.ListRepos(ctx)
+	if err != nil {
+		return
+	}
+	for _, r := range repos {
+		branches, err := m.listBranches(ctx, r.CachePath)
+		if err != nil || len(branches) == 0 {
+			continue
+		}
+		want := m.resolveDefaultBranch(ctx, r.CachePath, r.DefaultBranch, branches)
+		if want != "" && want != r.DefaultBranch {
+			now := time.Now().Unix()
+			_ = m.store.UpdateRepoSyncState(ctx, r.ID, want, &now, "", nil)
+		}
+	}
+}
+
+// BackfillAuthorOffsets fills author UTC offsets for repositories indexed
+// before the column existed. Each repository is processed once; failures are
+// retried on the next start.
+func (m *Manager) BackfillAuthorOffsets(ctx context.Context) {
+	repos, err := m.store.ListRepos(ctx)
+	if err != nil {
+		return
+	}
+	for _, r := range repos {
+		if v, err := m.store.GetSetting(ctx, fmt.Sprintf(authorOffsetsKey, r.ID)); err == nil && v == "1" {
+			continue
+		}
+		_ = m.backfillAuthorOffsets(ctx, r.ID, r.CachePath)
+	}
 }
 
 // BackfillMissingOwners inspects registered repos with empty OwnerName and fills owner metadata (read-only).

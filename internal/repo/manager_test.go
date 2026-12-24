@@ -755,3 +755,105 @@ func TestRemoteCommitsOnlyMode(t *testing.T) {
 		t.Fatalf("expected cache %s to be deleted", r.CachePath)
 	}
 }
+
+func TestDefaultBranchIgnoresWorkingCopyCheckout(t *testing.T) {
+	ctx := context.Background()
+	mgr, st, runner := setupTestEnv(t)
+
+	dir := t.TempDir()
+	mustGit := func(args ...string) {
+		t.Helper()
+		if _, err := runner.Run(ctx, dir, "", args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	mustGit("init", "-b", "main")
+	mustGit("config", "user.name", "Alice")
+	mustGit("config", "user.email", "alice@example.com")
+	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "first")
+	mustGit("checkout", "-b", "feature/wip")
+	_ = os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "wip")
+
+	// The working copy sits on feature/wip; the default branch must still be main.
+	added, err := mgr.AddLocal(ctx, dir, "checkout-demo")
+	if err != nil {
+		t.Fatalf("AddLocal failed: %v", err)
+	}
+	if added.DefaultBranch != "main" {
+		t.Fatalf("AddLocal DefaultBranch = %q, want main", added.DefaultBranch)
+	}
+	if err := mgr.Sync(ctx, added.ID); err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+	got, err := st.GetRepo(ctx, added.ID)
+	if err != nil {
+		t.Fatalf("GetRepo failed: %v", err)
+	}
+	if got.DefaultBranch != "main" {
+		t.Fatalf("after sync DefaultBranch = %q, want main", got.DefaultBranch)
+	}
+
+	// Switching the working copy to another branch and syncing again must not move it.
+	mustGit("checkout", "main")
+	mustGit("checkout", "-b", "fix/other")
+	if err := mgr.Sync(ctx, added.ID); err != nil {
+		t.Fatalf("Sync #2 failed: %v", err)
+	}
+	got, _ = st.GetRepo(ctx, added.ID)
+	if got.DefaultBranch != "main" {
+		t.Fatalf("after branch switch DefaultBranch = %q, want main", got.DefaultBranch)
+	}
+}
+
+func TestSyncBackfillsAuthorOffsets(t *testing.T) {
+	ctx := context.Background()
+	mgr, st, runner := setupTestEnv(t)
+
+	dir := t.TempDir()
+	mustGit := func(args ...string) {
+		t.Helper()
+		if _, err := runner.Run(ctx, dir, "", args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	mustGit("init", "-b", "main")
+	mustGit("config", "user.name", "Alice")
+	mustGit("config", "user.email", "alice@example.com")
+	mustGit("config", "user.useConfigOnly", "false")
+	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "first", "--date=2026-01-02T03:04:05+05:00")
+
+	added, err := mgr.AddLocal(ctx, dir, "offset-demo")
+	if err != nil {
+		t.Fatalf("AddLocal failed: %v", err)
+	}
+	if err := mgr.Sync(ctx, added.ID); err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+	commits, err := st.QueryCommitsWithFiles(ctx, []int64{added.ID}, "default", "", false, nil, nil)
+	if err != nil || len(commits) != 1 {
+		t.Fatalf("commits = %d err=%v", len(commits), err)
+	}
+	if commits[0].AuthorOffsetMin != 300 {
+		t.Fatalf("freshly indexed offset = %d, want 300", commits[0].AuthorOffsetMin)
+	}
+
+	// Simulate a row written by an older version: offset 0 and no backfill marker.
+	if err := st.UpdateCommitOffsets(ctx, added.ID, []store.CommitOffset{{SHA: commits[0].SHA, OffsetMin: 0}}); err != nil {
+		t.Fatalf("zero offsets: %v", err)
+	}
+	_ = st.SetSetting(ctx, fmt.Sprintf(authorOffsetsKey, added.ID), "")
+
+	if err := mgr.Sync(ctx, added.ID); err != nil {
+		t.Fatalf("Sync #2 failed: %v", err)
+	}
+	commits, _ = st.QueryCommitsWithFiles(ctx, []int64{added.ID}, "default", "", false, nil, nil)
+	if commits[0].AuthorOffsetMin != 300 {
+		t.Fatalf("after backfill offset = %d, want 300", commits[0].AuthorOffsetMin)
+	}
+}

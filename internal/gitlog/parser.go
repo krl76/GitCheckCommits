@@ -98,6 +98,63 @@ func StreamRepoLogConfig(ctx context.Context, runner *gitexec.Runner, repoPath s
 	return waitErr
 }
 
+// AuthorOffset is the author's UTC offset at the time of the commit, in minutes.
+type AuthorOffset struct {
+	SHA       string
+	OffsetMin int
+}
+
+const offsetLogFormat = "%H%x1f%ai"
+
+// StreamAuthorOffsets reads only the author date of every commit reachable from
+// revSpec (no trees, no numstat) and reports its UTC offset. It exists to
+// backfill author_offset_min for repositories indexed before that column was
+// introduced: those rows hold 0, which silently turns the "author timezone"
+// mode into UTC.
+func StreamAuthorOffsets(ctx context.Context, runner *gitexec.Runner, repoPath, revSpec string, onOffset func(AuthorOffset) error) error {
+	args := []string{"log"}
+	if strings.TrimSpace(revSpec) != "" {
+		args = append(args, revSpec)
+	}
+	args = append(args, "--format="+offsetLogFormat, "--")
+	out, err := runner.Run(ctx, repoPath, "", args...)
+	if err != nil {
+		lower := strings.ToLower(err.Error())
+		if strings.Contains(lower, "does not have any commits yet") || strings.Contains(lower, "bad default revision") {
+			return nil
+		}
+		return err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		sha, date, ok := strings.Cut(line, fieldSep)
+		if !ok {
+			continue
+		}
+		offsetMin, ok := parseAuthorOffset(date)
+		if !ok {
+			continue
+		}
+		if err := onOffset(AuthorOffset{SHA: sha, OffsetMin: offsetMin}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// parseAuthorOffset reads the trailing "+0300" of an %ai date.
+func parseAuthorOffset(ai string) (int, bool) {
+	t, err := time.Parse("2006-01-02 15:04:05 -0700", strings.TrimSpace(ai))
+	if err != nil {
+		return 0, false
+	}
+	_, offsetSec := t.Zone()
+	return offsetSec / 60, true
+}
+
 // ParseStream parses a `git log --numstat` stream formatted with logFormat and emits each commit via onCommit.
 func ParseStream(r io.Reader, onCommit func(ParsedCommit) error) error {
 	scanner := bufio.NewScanner(r)
@@ -147,9 +204,8 @@ func parseHeaderLine(line string) *ParsedCommit {
 	subject := parts[5]
 	offsetMin := 0
 	if idx := strings.LastIndex(subject, fieldSep); idx >= 0 {
-		if t, err := time.Parse("2006-01-02 15:04:05 -0700", strings.TrimSpace(subject[idx+len(fieldSep):])); err == nil {
-			_, offsetSec := t.Zone()
-			offsetMin = offsetSec / 60
+		if off, ok := parseAuthorOffset(subject[idx+len(fieldSep):]); ok {
+			offsetMin = off
 			subject = subject[:idx]
 		}
 	}

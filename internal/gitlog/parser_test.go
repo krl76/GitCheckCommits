@@ -235,3 +235,40 @@ func TestAuthorOffsetParsedFromStream(t *testing.T) {
 		t.Fatalf("unexpected parsed commits: %+v", got)
 	}
 }
+
+func TestStreamAuthorOffsetsReadsAuthorZone(t *testing.T) {
+	repo := t.TempDir()
+	run := func(env []string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), env...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	base := []string{"GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@x.com", "GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@x.com"}
+	run(base, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(append(append([]string{}, base...), "GIT_AUTHOR_DATE=2026-01-02T03:04:05+05:00", "GIT_COMMITTER_DATE=2026-01-02T03:04:05+05:00"), "add", ".")
+	run(append(append([]string{}, base...), "GIT_AUTHOR_DATE=2026-01-02T03:04:05+05:00", "GIT_COMMITTER_DATE=2026-01-02T03:04:05+05:00"), "commit", "-q", "-m", "first")
+	if err := os.WriteFile(filepath.Join(repo, "b.txt"), []byte("b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(append(append([]string{}, base...), "GIT_AUTHOR_DATE=2026-01-03T03:04:05-08:00", "GIT_COMMITTER_DATE=2026-01-03T03:04:05-08:00"), "add", ".")
+	run(append(append([]string{}, base...), "GIT_AUTHOR_DATE=2026-01-03T03:04:05-08:00", "GIT_COMMITTER_DATE=2026-01-03T03:04:05-08:00"), "commit", "-q", "-m", "second")
+
+	runner := gitexec.NewRunner("")
+	got := map[int]int{}
+	if err := StreamAuthorOffsets(context.Background(), runner, repo, "--all", func(o AuthorOffset) error {
+		got[o.OffsetMin]++
+		return nil
+	}); err != nil {
+		t.Fatalf("StreamAuthorOffsets: %v", err)
+	}
+	if got[300] != 1 || got[-480] != 1 {
+		t.Fatalf("offsets = %v, want one +300 and one -480", got)
+	}
+}
