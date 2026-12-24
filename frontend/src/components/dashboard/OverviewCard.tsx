@@ -1,16 +1,21 @@
+import { memo } from "react";
 import type * as echarts from "echarts";
-import type { EChartsOption } from "echarts";
+import { useShallow } from "zustand/react/shallow";
 import { useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { formatShortDate } from "../../utils/format";
-import { isDarkTheme } from "../../utils/themes";
 import { OverviewChart } from "../charts/OverviewChart";
-import { EChartBox } from "../charts/EChartBox";
-import { prefersReducedMotion } from "../../utils/motion";
 
-export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: echarts.ECharts | null) => void }) {
+export const OverviewCard = memo(function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: echarts.ECharts | null) => void }) {
   const t = useT();
-  const { dashboard, metric, settings, setBrushRange } = useAppStore();
+  const { dashboard, metric, language, setBrushRange } = useAppStore(
+    useShallow((s) => ({
+      dashboard: s.dashboard,
+      metric: s.metric,
+      language: s.settings.language,
+      setBrushRange: s.setBrushRange,
+    }))
+  );
   if (!dashboard) return null;
 
   const title =
@@ -50,39 +55,11 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
     busFactor = count;
   }
 
-  const busFactorSeries = dashboard.busFactorSeries ?? [];
-  const busFactorOption: EChartsOption = {
-      animationDuration: prefersReducedMotion() ? 0 : 220,
-      grid: { top: 6, left: 8, right: 8, bottom: 6 },
-      tooltip: {
-        trigger: "axis",
-        formatter: (params: unknown) => {
-          const list = Array.isArray(params) ? params : [params];
-          const idx = (list[0] as { dataIndex?: number })?.dataIndex ?? 0;
-          const point = busFactorSeries[idx];
-          if (!point) return "";
-          return `${formatShortDate(point.timestamp)} — ${t("busFactorLabel")}: ${point.busFactor} (${point.topShare}%)`;
-        },
-      },
-      xAxis: { type: "category", show: false, data: busFactorSeries.map((p) => formatShortDate(p.timestamp)) },
-      yAxis: { type: "value", show: false, min: 1 },
-      series: [
-        {
-          type: "line",
-          data: busFactorSeries.map((p) => p.busFactor),
-          symbol: "circle",
-          symbolSize: 4,
-          lineStyle: { color: isDarkTheme(settings.theme, settings.customTheme) ? "#d29922" : "#9a6700", width: 2 },
-          itemStyle: { color: isDarkTheme(settings.theme, settings.customTheme) ? "#d29922" : "#9a6700" },
-        },
-      ],
-    };
-
   const busFactorClass =
     busFactor === 1 && dashboard.contributors.length > 1
-      ? "border-[#d29922]/50 bg-[#d29922]/15 text-[#d29922]"
+      ? "border-[var(--stat-warn)]/50 bg-[var(--stat-warn)]/15 text-[var(--stat-warn)]"
       : busFactor !== null && busFactor >= 2
-      ? "border-[#238636]/50 bg-[#238636]/15 text-[#3fb950]"
+      ? "border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/15 text-[var(--stat-add)]"
       : "border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]";
 
   // Period Trend calculation from dashboard.windowBuckets
@@ -105,8 +82,8 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
     periodDeltaPct === null || periodDeltaPct === 0
       ? "border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
       : periodDeltaPct > 0
-      ? "border-[#238636]/50 bg-[#238636]/15 text-[#3fb950]"
-      : "border-[#f85149]/50 bg-[#f85149]/15 text-[#f85149]";
+      ? "border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/15 text-[var(--stat-add)]"
+      : "border-[var(--stat-del)]/50 bg-[var(--stat-del)]/15 text-[var(--stat-del)]";
 
   return (
     <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] p-4">
@@ -117,7 +94,7 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
             {granPrefix} {t("fromDate")} {formatShortDate(dashboard.windowStart)} {t("toDate")} {formatShortDate(dashboard.windowEnd)}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1 text-2xs">
           {busFactor !== null && (
             <span
               data-testid="bus-factor-badge"
@@ -139,22 +116,15 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
         </div>
       </div>
 
-      {busFactorSeries.length >= 4 && (
-        <div className="mt-3 border-t border-[var(--border-default)] pt-2">
-          <div className="text-[11px] text-[var(--text-muted)]">{t("rollingBusFactorLabel")}</div>
-          <EChartBox option={busFactorOption} className="w-full h-20" />
-        </div>
-      )}
-
       <OverviewChart
         buckets={dashboard.fullTimeline}
         metric={metric}
         windowStart={dashboard.windowStart}
         windowEnd={dashboard.windowEnd}
-        isDark={isDarkTheme(settings.theme, settings.customTheme)}
+        language={language}
         onRangeChange={setBrushRange}
         onInstance={onChartInstance}
       />
     </section>
   );
-}
+});

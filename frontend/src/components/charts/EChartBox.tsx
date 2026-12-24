@@ -1,11 +1,6 @@
 import { useEffect, useRef } from "react";
-import { init, use, type ECharts } from "echarts/core";
-import { BarChart, LineChart } from "echarts/charts";
-import { DataZoomSliderComponent, GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
-import { CanvasRenderer } from "echarts/renderers";
+import type { ECharts } from "echarts/core";
 import type { EChartsOption } from "echarts";
-
-use([BarChart, LineChart, GridComponent, TooltipComponent, DataZoomSliderComponent, LegendComponent, CanvasRenderer]);
 
 interface EChartBoxProps {
   option: EChartsOption;
@@ -15,9 +10,32 @@ interface EChartBoxProps {
   onClick?: (params: unknown) => void;
 }
 
+/*
+  echarts (556 kB) is the single heaviest dependency and is only needed once a
+  chart actually mounts, so the runtime lives behind a dynamic import
+  (./echartsRuntime) instead of sitting in the initial bundle. The module also
+  registers only the chart types / components this app uses.
+*/
+function applyOption(chart: ECharts, option: EChartsOption, seriesCountRef: { current: number }) {
+  /*
+    setOption(notMerge: true) rebuilt the whole chart on every option change,
+    throwing away the transition animation. Merging keeps the chart instance
+    alive and animates between states; the series list is replaced outright
+    only when its length changes (e.g. comparing 2 profiles vs 3), otherwise a
+    dropped series would linger in the chart.
+  */
+  const nextSeriesCount = Array.isArray(option.series) ? option.series.length : 0;
+  const seriesChanged = nextSeriesCount !== seriesCountRef.current;
+  seriesCountRef.current = nextSeriesCount;
+  chart.setOption(option, seriesChanged ? { notMerge: false, replaceMerge: ["series"] } : { notMerge: false });
+}
+
 export function EChartBox({ option, className = "w-full h-64", onDataZoom, onInstance, onClick }: EChartBoxProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ECharts | null>(null);
+  const seriesCountRef = useRef(0);
+  const optionRef = useRef(option);
+  optionRef.current = option;
   const zoomCbRef = useRef(onDataZoom);
   zoomCbRef.current = onDataZoom;
   const instanceCbRef = useRef(onInstance);
@@ -28,9 +46,9 @@ export function EChartBox({ option, className = "w-full h-64", onDataZoom, onIns
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const chart = init(el, undefined, { renderer: "canvas" });
-    instanceRef.current = chart;
-    instanceCbRef.current?.(chart);
+    let disposed = false;
+    let chart: ECharts | null = null;
+    let ro: ResizeObserver | null = null;
 
     const handleZoom = (evt: unknown) => {
       const e = evt as { start?: number; end?: number; batch?: Array<{ start: number; end: number }> };
@@ -43,24 +61,45 @@ export function EChartBox({ option, className = "w-full h-64", onDataZoom, onIns
     const handleClick = (params: unknown) => {
       clickCbRef.current?.(params);
     };
-    chart.on("datazoom", handleZoom);
-    chart.on("click", handleClick);
 
-    const ro = new ResizeObserver(() => chart.resize());
-    ro.observe(el);
+    void import("./echartsRuntime")
+      .then(({ init }) => {
+        // The component may unmount while the chunk is still loading.
+        if (disposed || !el.isConnected) return;
+        chart = init(el, undefined, { renderer: "canvas" });
+        instanceRef.current = chart;
+        seriesCountRef.current = 0;
+        chart.on("datazoom", handleZoom);
+        chart.on("click", handleClick);
+        // Apply whatever option is current now: it may have changed while the
+        // echarts chunk was being fetched.
+        applyOption(chart, optionRef.current, seriesCountRef);
+        instanceCbRef.current?.(chart);
+
+        ro = new ResizeObserver(() => chart?.resize());
+        ro.observe(el);
+      })
+      .catch(() => {
+        // Chart runtime failed to load — the rest of the screen still works.
+      });
 
     return () => {
-      ro.disconnect();
-      chart.off("datazoom", handleZoom);
-      chart.off("click", handleClick);
-      chart.dispose();
+      disposed = true;
+      ro?.disconnect();
+      if (chart) {
+        chart.off("datazoom", handleZoom);
+        chart.off("click", handleClick);
+        chart.dispose();
+      }
       instanceRef.current = null;
       instanceCbRef.current?.(null);
     };
   }, []);
 
   useEffect(() => {
-    instanceRef.current?.setOption(option, { notMerge: true });
+    const chart = instanceRef.current;
+    if (!chart) return;
+    applyOption(chart, option, seriesCountRef);
   }, [option]);
 
   return <div ref={containerRef} className={className} />;

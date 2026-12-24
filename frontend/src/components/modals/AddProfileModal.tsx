@@ -99,10 +99,10 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
             role="tab"
             aria-selected={!isGitLab}
             onClick={() => setProvider("github")}
-            className={`py-1.5 px-2 rounded transition-colors cursor-pointer ${
+            className={`py-1 px-2 rounded transition-colors cursor-pointer ${
               !isGitLab
-                ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-sm"
-                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                ?"bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-sm"
+                :"text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
             }`}
           >
             GitHub
@@ -112,10 +112,10 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
             role="tab"
             aria-selected={isGitLab}
             onClick={() => setProvider("gitlab")}
-            className={`py-1.5 px-2 rounded transition-colors cursor-pointer ${
+            className={`py-1 px-2 rounded transition-colors cursor-pointer ${
               isGitLab
-                ? "bg-[#fc6d26]/20 text-[#fc6d26] shadow-sm"
-                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                ?"bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] shadow-sm"
+                :"text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
             }`}
           >
             GitLab
@@ -131,7 +131,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                 type="button"
                 disabled={deviceFlowBusy}
                 onClick={() => void startGitLabDeviceFlow()}
-                className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2.5 px-3 rounded-md bg-[#fc6d26] hover:bg-[#e24329] text-white disabled:opacity-50 cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2 px-3 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 cursor-pointer"
               >
                 <span>{t("signInWithGitLab")}</span>
               </button>
@@ -140,14 +140,14 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                 type="button"
                 disabled={deviceFlowBusy}
                 onClick={() => void startGitHubDeviceFlow()}
-                className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2.5 px-3 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2 px-3 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
               >
                 <GitHubIcon className="w-4 h-4 shrink-0" />
                 <span>{t("signInWithGitHub")}</span>
               </button>
             )}
 
-            <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+            <div className="flex items-center gap-3 text-2xs text-[var(--text-muted)]">
               <div className="h-px flex-1 bg-[var(--border-default)]" />
               <span>{t("orAddManually")}</span>
               <div className="h-px flex-1 bg-[var(--border-default)]" />
@@ -177,7 +177,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                   <button
                     type="button"
                     onClick={() => openExternalUrl(getPatCreationUrl(provider, login))}
-                    className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] hover:underline shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-2xs text-[var(--accent)] hover:underline shrink-0 cursor-pointer"
                   >
                     <span>{t("getTokenLink")}</span>
                     <ExternalLink className="w-3 h-3" />
@@ -198,25 +198,25 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                   type="checkbox"
                   checked={isSelf}
                   onChange={(e) => setIsSelf(e.target.checked)}
-                  className="accent-[#1f6feb] rounded"
+                  className="accent-[var(--accent-solid)] rounded"
                 />
                 <span>{t("myProfile")}</span>
               </label>
 
-              {deviceFlowError && <div className="text-[#f85149]">{deviceFlowError}</div>}
+              {deviceFlowError && <div className="text-[var(--stat-del)]">{deviceFlowError}</div>}
 
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3 py-1.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  className="px-3 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] cursor-pointer"
                 >
                   {t("cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={!login.trim() || saving}
-                  className="px-3 py-1.5 rounded bg-[#238636] text-white font-medium hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+                  className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
                 >
                   {t("addBtn")}
                 </button>

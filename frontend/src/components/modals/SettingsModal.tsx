@@ -1,25 +1,53 @@
 import { useCallback, useEffect, useState } from "react";
 import { Monitor, RotateCcw, X } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { api } from "../../api/client";
 import { LANGUAGE_OPTIONS, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import {
   DEFAULT_CUSTOM_THEME,
   THEME_PRESETS,
+  contrastRatio,
   parseCustomTheme,
   type CustomThemeColors,
 } from "../../utils/themes";
+
+/* Pairs the theme editor can break on its own; derived tokens are re-solved by themes.ts, these are the user's explicit picks. */
+const CONTRAST_PAIRS: {
+  fg: keyof CustomThemeColors;
+  bg: keyof CustomThemeColors;
+  fgLabel: ColorLabelKey;
+  bgLabel: ColorLabelKey;
+}[] = [
+  { fg: "textPrimary", bg: "bgCanvas", fgLabel: "colorText", bgLabel: "colorCanvas" },
+  { fg: "textPrimary", bg: "bgSurface", fgLabel: "colorText", bgLabel: "colorSurface" },
+  { fg: "textMuted", bg: "bgCanvas", fgLabel: "colorMuted", bgLabel: "colorCanvas" },
+  { fg: "textMuted", bg: "bgElevated", fgLabel: "colorMuted", bgLabel: "colorElevated" },
+];
 import { UpdateProgressBar } from "../common/UpdateProgressBar";
 import { Modal } from "./Modal";
 
-const CUSTOM_COLOR_FIELDS: { key: keyof CustomThemeColors; labelKey: "colorCanvas" | "colorSurface" | "colorElevated" | "colorBorder" | "colorText" | "colorMuted" | "colorAccent" | "colorAdditions" | "colorDeletions" }[] = [
+type ColorLabelKey =
+  | "colorCanvas"
+  | "colorSurface"
+  | "colorElevated"
+  | "colorBorder"
+  | "colorText"
+  | "colorMuted"
+  | "colorAccent"
+  | "colorAccentHover"
+  | "colorAdditions"
+  | "colorDeletions";
+
+const CUSTOM_COLOR_FIELDS: { key: keyof CustomThemeColors; labelKey: ColorLabelKey }[] = [
   { key: "bgCanvas", labelKey: "colorCanvas" },
   { key: "bgSurface", labelKey: "colorSurface" },
   { key: "bgElevated", labelKey: "colorElevated" },
   { key: "borderDefault", labelKey: "colorBorder" },
   { key: "textPrimary", labelKey: "colorText" },
   { key: "textMuted", labelKey: "colorMuted" },
-  { key: "accentBar", labelKey: "colorAccent" },
+  { key: "accentSolid", labelKey: "colorAccent" },
+  { key: "accentSolidHover", labelKey: "colorAccentHover" },
   { key: "statAdd", labelKey: "colorAdditions" },
   { key: "statDel", labelKey: "colorDeletions" },
 ];
@@ -37,7 +65,20 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
     installUpdate,
     applyTheme,
     setToast,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      settings: s.settings,
+      appVersion: s.appVersion,
+      updateInfo: s.updateInfo,
+      updateProgress: s.updateProgress,
+      checkingUpdate: s.checkingUpdate,
+      installingUpdate: s.installingUpdate,
+      checkForUpdate: s.checkForUpdate,
+      installUpdate: s.installUpdate,
+      applyTheme: s.applyTheme,
+      setToast: s.setToast,
+    }))
+  );
 
   const [theme, setTheme] = useState(settings.theme);
   const [customColors, setCustomColors] = useState<CustomThemeColors>(() =>
@@ -81,6 +122,11 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
     const serialized = id === "custom" ? JSON.stringify(customColors) : settings.customTheme;
     applyTheme(id, serialized);
   };
+
+  const contrastIssues = CONTRAST_PAIRS.map((pair) => ({
+    ...pair,
+    ratio: contrastRatio(customColors[pair.fg], customColors[pair.bg]),
+  })).filter((pair) => pair.ratio < 4.5);
 
   const handleCustomColorChange = (key: keyof CustomThemeColors, value: string) => {
     const nextColors: CustomThemeColors = { ...customColors, [key]: value };
@@ -158,7 +204,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               id="settings-language"
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+              className="w-full px-3 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
@@ -178,9 +224,9 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                     key={preset.id}
                     type="button"
                     onClick={() => handleSelectTheme(preset.id)}
-                    className={`flex items-center gap-2 px-2.5 py-2 rounded-md border text-left transition-colors ${
+                    className={`flex items-center gap-2 px-2 py-2 rounded-md border text-left transition-colors ${
                       selected
-                        ? "border-[var(--accent-bar)] bg-[var(--accent-bar)]/10"
+                        ?"border-[var(--accent)] bg-[var(--accent-quiet)]"
                         : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
                     }`}
                   >
@@ -195,7 +241,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                       />
                       <span
                         className="w-3 h-3 rounded-full border border-white/20"
-                        style={{ backgroundColor: preset.colors.accentBar }}
+                        style={{ backgroundColor: preset.colors.accentSolid }}
                       />
                     </span>
                     <span className="truncate font-medium">{preset.label}</span>
@@ -206,9 +252,9 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               <button
                 type="button"
                 onClick={() => handleSelectTheme("system")}
-                className={`flex items-center gap-2 px-2.5 py-2 rounded-md border text-left transition-colors ${
-                  theme === "system"
-                    ? "border-[var(--accent-bar)] bg-[var(--accent-bar)]/10"
+                className={`flex items-center gap-2 px-2 py-2 rounded-md border text-left transition-colors ${
+                  theme ==="system"
+                    ?"border-[var(--accent)] bg-[var(--accent-quiet)]"
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
                 }`}
               >
@@ -219,9 +265,9 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               <button
                 type="button"
                 onClick={() => handleSelectTheme("custom")}
-                className={`flex items-center gap-2 px-2.5 py-2 rounded-md border text-left transition-colors ${
-                  theme === "custom"
-                    ? "border-[var(--accent-bar)] bg-[var(--accent-bar)]/10"
+                className={`flex items-center gap-2 px-2 py-2 rounded-md border text-left transition-colors ${
+                  theme ==="custom"
+                    ?"border-[var(--accent)] bg-[var(--accent-quiet)]"
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
                 }`}
               >
@@ -236,21 +282,21 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                   />
                   <span
                     className="w-3 h-3 rounded-full border border-white/20"
-                    style={{ backgroundColor: customColors.accentBar }}
+                    style={{ backgroundColor: customColors.accentSolid }}
                   />
                 </span>
                 <span className="truncate font-medium">{t("customTheme")}</span>
               </button>
             </div>
 
-            {theme === "custom" && (
-              <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
+            {theme ==="custom" && (
+              <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-[var(--text-primary)]">{t("customTheme")}</span>
                   <button
                     type="button"
                     onClick={handleResetCustom}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    className="gap-1 px-2 py-0.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-2xs text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                   >
                     <RotateCcw className="w-3 h-3" />
                     {t("resetToDark")}
@@ -258,7 +304,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {CUSTOM_COLOR_FIELDS.map(({ key, labelKey }) => (
-                    <label key={key} className="flex items-center gap-1.5 cursor-pointer">
+                    <label key={key} className="flex items-center gap-1 cursor-pointer">
                       <input
                         type="color"
                         value={customColors[key]}
@@ -266,10 +312,19 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                         aria-label={t(labelKey)}
                         className="w-6 h-6 p-0 border border-[var(--border-default)] rounded cursor-pointer bg-transparent shrink-0"
                       />
-                      <span className="text-[11px] text-[var(--text-muted)] truncate">{t(labelKey)}</span>
+                      <span className="text-2xs text-[var(--text-muted)] truncate">{t(labelKey)}</span>
                     </label>
                   ))}
                 </div>
+                {contrastIssues.length > 0 && (
+                  <div role="status" className="space-y-0.5 text-2xs text-[var(--stat-warn)]">
+                    {contrastIssues.map((issue) => (
+                      <div key={`${issue.fg}-${issue.bg}`}>
+                        {t(issue.fgLabel)} / {t(issue.bgLabel)} — {issue.ratio.toFixed(2)}:1 · {t("contrastBelowAA")}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -279,7 +334,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               type="checkbox"
               checked={avatarsOnline}
               onChange={(e) => setAvatarsOnline(e.target.checked)}
-              className="accent-[#1f6feb]"
+              className="accent-[var(--accent-solid)]"
             />
             <span>{t("avatarsOnline")}</span>
           </label>
@@ -289,7 +344,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               type="checkbox"
               checked={detectRenames}
               onChange={(e) => setDetectRenames(e.target.checked)}
-              className="accent-[#1f6feb]"
+              className="accent-[var(--accent-solid)]"
             />
             <span>{t("detectRenames")}</span>
           </label>
@@ -299,7 +354,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               type="checkbox"
               checked={autoCheckUpdates}
               onChange={(e) => setAutoCheckUpdates(e.target.checked)}
-              className="accent-[#1f6feb]"
+              className="accent-[var(--accent-solid)]"
             />
             <span>{t("autoCheckUpdates")}</span>
           </label>
@@ -312,7 +367,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               id="settings-timezone"
               value={timezoneMode}
               onChange={(e) => setTimezoneMode(e.target.value === "author" ? "author" : "utc")}
-              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+              className="w-full px-3 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
             >
               <option value="utc">{t("timezoneUtc")}</option>
               <option value="author">{t("timezoneAuthor")}</option>
@@ -327,7 +382,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               id="settings-auto-sync"
               value={autoSyncIntervalMin}
               onChange={(e) => setAutoSyncIntervalMin(Number(e.target.value))}
-              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+              className="w-full px-3 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
             >
               <option value={0}>{t("autoSyncOff")}</option>
               <option value={15}>{t("autoSync15m")}</option>
@@ -342,7 +397,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               value={gitBin}
               onChange={(e) => setGitBin(e.target.value)}
               placeholder="git"
-              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono"
+              className="w-full px-3 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono"
             />
           </div>
 
@@ -356,7 +411,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                 type="button"
                 disabled={checkingUpdate}
                 onClick={() => void checkForUpdate(false)}
-                className="px-2.5 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+                className="px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
               >
                 {checkingUpdate ? t("checking") : t("checkForUpdates")}
               </button>
@@ -365,12 +420,12 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               type="button"
               disabled={diagBusy}
               onClick={() => void handleExportDiagnostics()}
-              className="px-2.5 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+              className="px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
             >
               {diagBusy ? t("exportingDiagnostics") : t("exportDiagnostics")}
             </button>
             {updateInfo?.available && (
-              <div className="rounded bg-[#1f6feb]/10 border border-[#1f6feb]/40 px-2.5 py-2 space-y-2">
+              <div className="rounded bg-[var(--accent-solid)]/10 border border-[var(--accent-solid)]/40 px-2 py-2 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span>
                     {t("updateAvailable")} {updateInfo.latestVersion}
@@ -379,7 +434,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                     type="button"
                     disabled={installingUpdate}
                     onClick={() => void installUpdate()}
-                    className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium disabled:opacity-50"
+                    className="px-2 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50"
                   >
                     {installingUpdate ? t("updating") : t("updateAndRestart")}
                   </button>
@@ -394,14 +449,14 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
           <button
             type="button"
             onClick={handleCancel}
-            className="px-3 py-1.5 rounded border border-[var(--border-default)]"
+            className="px-3 py-1 rounded border border-[var(--border-default)]"
           >
             {t("cancel")}
           </button>
           <button
             type="button"
             onClick={() => void handleSave()}
-            className="px-3 py-1.5 rounded bg-[#238636] text-white font-medium"
+            className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium"
           >
             {t("save")}
           </button>

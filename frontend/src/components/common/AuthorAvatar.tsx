@@ -43,7 +43,7 @@ export function AuthorAvatar({
 
   return (
     <div
-      style={{ backgroundColor: avatarColor || "#1f6feb" }}
+      style={{ backgroundColor: avatarColor || "var(--accent-solid)" }}
       className={`${sizeClass} rounded-full flex items-center justify-center text-white ${textSizeClass} font-bold shrink-0`}
     >
       {getInitials(displayName)}
@@ -88,7 +88,7 @@ export function RepoOwnerIcon({
     return (
       <div
         title={ownerName}
-        className={`${sizeClass} rounded-md flex items-center justify-center bg-[var(--bg-elevated)] border border-[var(--border-default)] text-[10px] font-semibold text-[var(--text-muted)] shrink-0`}
+        className={`${sizeClass} rounded-md flex items-center justify-center bg-[var(--bg-elevated)] border border-[var(--border-default)] text-2xs font-semibold text-[var(--text-muted)] shrink-0`}
       >
         {getInitials(ownerName)}
       </div>

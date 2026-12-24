@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { Check, MoreHorizontal } from "lucide-react";
 import type { ContributorSummary, MetricType, TimeBucket } from "../../api/types";
 import { api } from "../../api/client";
 import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { captureElementToPng, formatExportError } from "../../utils/exportPng";
 import { formatCount } from "../../utils/format";
+import { useTransientFlag } from "../../utils/useTransientFlag";
 import { AuthorAvatar } from "../common/AuthorAvatar";
 import { ContributorMiniChart } from "../charts/ContributorMiniChart";
 
@@ -14,7 +15,6 @@ interface Props {
   buckets: TimeBucket[];
   sharedMaxY: number;
   metric: MetricType;
-  isDark: boolean;
   avatarsOnline: boolean;
   multiRepo: boolean;
   commitsOnly?: boolean;
@@ -27,7 +27,6 @@ export function ContributorCard({
   buckets,
   sharedMaxY,
   metric,
-  isDark,
   avatarsOnline,
   multiRepo,
   commitsOnly = false,
@@ -36,9 +35,12 @@ export function ContributorCard({
 }: Props) {
   const t = useT();
   const plural = usePlural();
+  const language = useAppStore((s) => s.settings.language);
   const cardRef = useRef<HTMLElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [justSaved, markSaved] = useTransientFlag(900);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -64,20 +66,34 @@ export function ContributorCard({
     e.stopPropagation();
     setMenuOpen(false);
     if (!cardRef.current) return;
+    setSaving(true);
     try {
-      const dataUrl = await captureElementToPng(cardRef.current, isDark);
+      const dataUrl = await captureElementToPng(cardRef.current);
       await api.savePNGFile(`${contributor.displayName.replace(/\s+/g, "_")}.png`, dataUrl);
+      markSaved();
     } catch (err) {
       useAppStore.getState().setToast(formatExportError(err));
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
     <article
       ref={cardRef}
-      onClick={onSelect}
-      className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] hover:border-[#58a6ff]/70 transition-colors p-4 cursor-pointer"
+      className="relative rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] hover:border-[var(--accent)] transition-colors p-4"
     >
+      {/*
+        The whole card is the click target, but the interactive element is a real
+        button stretched over it: <article onClick> is unreachable by keyboard.
+        Inner controls sit above the button with z-10.
+      */}
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-label={t("openContributorDetails").replace("{name}", contributor.displayName)}
+        className="absolute inset-0 z-0 rounded-lg cursor-pointer"
+      />
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="flex items-center gap-3 min-w-0">
           <AuthorAvatar
@@ -87,7 +103,7 @@ export function ContributorCard({
             onlineEnabled={avatarsOnline}
           />
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-[#58a6ff] truncate">{contributor.displayName}</div>
+            <div className="text-sm font-semibold text-[var(--accent)] truncate">{contributor.displayName}</div>
             <div className="text-xs flex flex-wrap items-center gap-2 mt-0.5">
               <span className="text-[var(--text-muted)]">{plural("commitsCountPlural", contributor.commits)}</span>
               {!commitsOnly && (
@@ -100,7 +116,7 @@ export function ContributorCard({
           </div>
         </div>
 
-        <div ref={menuContainerRef} className="relative flex items-center gap-1.5 shrink-0">
+        <div ref={menuContainerRef} className="relative z-10 flex items-center gap-1 shrink-0">
           <span className="text-xs font-medium px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
             #{contributor.rank}
           </span>
@@ -110,9 +126,14 @@ export function ContributorCard({
               setMenuOpen((o) => !o);
             }}
             title={t("cardActions")}
-            className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
+            aria-busy={saving || undefined}
+            className="p-1 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
           >
-            <MoreHorizontal className="w-4 h-4" />
+            {justSaved ? (
+              <Check className="w-4 h-4 text-[var(--stat-add)]" aria-hidden="true" />
+            ) : (
+              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+            )}
           </button>
           {menuOpen && (
             <div
@@ -124,7 +145,7 @@ export function ContributorCard({
                   setMenuOpen(false);
                   onSelect();
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-elevated)]"
+                className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]"
               >
                 {t("viewDetails")}
               </button>
@@ -133,11 +154,11 @@ export function ContributorCard({
                   setMenuOpen(false);
                   onMergeAlias();
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-elevated)]"
+                className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]"
               >
                 {t("mergeAlias")}
               </button>
-              <button onClick={handleSaveCardPNG} className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-elevated)]">
+              <button onClick={handleSaveCardPNG} className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]">
                 {t("exportCardPng")}
               </button>
             </div>
@@ -150,7 +171,7 @@ export function ContributorCard({
           {contributor.repoBreakdown.map((rb) => (
             <span
               key={rb.repoId}
-              className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-muted)]"
+              className="text-2xs px-1 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-muted)]"
             >
               {rb.repoName}: {rb.commits}
             </span>
@@ -163,7 +184,7 @@ export function ContributorCard({
         series={contributor.series}
         sharedMaxY={sharedMaxY}
         metric={metric}
-        isDark={isDark}
+        language={language}
       />
     </article>
   );

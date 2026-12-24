@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderGit2, Search, User } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { Modal } from "./Modal";
@@ -27,7 +28,14 @@ type SwitcherItem =
 
 export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
   const t = useT();
-  const { repos, profiles, selectOnlyRepo, selectOnlyProfile } = useAppStore();
+  const { repos, profiles, selectOnlyRepo, selectOnlyProfile } = useAppStore(
+    useShallow((s) => ({
+      repos: s.repos,
+      profiles: s.profiles,
+      selectOnlyRepo: s.selectOnlyRepo,
+      selectOnlyProfile: s.selectOnlyProfile,
+    }))
+  );
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -116,7 +124,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
         data-label={t("quickSwitcherLabel")}
         className="w-full max-w-lg rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl overflow-hidden"
       >
-        <div className="flex items-center gap-2 px-3 py-2.5 border-b border-[var(--border-default)]">
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--border-default)]">
           <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           <input
             ref={inputRef}
@@ -127,14 +135,14 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
             placeholder={t("quickSwitcherPlaceholder")}
             aria-label={t("quickSwitcherAriaLabel")}
             autoFocus
-            className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
           />
-          <kbd className="text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)]">
+          <kbd className="text-2xs px-1 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)]">
             Esc
           </kbd>
         </div>
 
-        <div className="max-h-72 overflow-y-auto p-1.5">
+        <div className="max-h-72 overflow-y-auto p-1">
           {items.length === 0 ? (
             <div className="py-8 text-center text-xs text-[var(--text-muted)]">
               {t("quickSwitcherEmpty")}
@@ -149,23 +157,23 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
                   data-active={active ? "true" : "false"}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => handleSelect(item)}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-left cursor-pointer ${
-                    active ? "bg-[#1f6feb]/20 text-[var(--text-primary)]" : "hover:bg-[var(--bg-elevated)]/70"
+                  className={`w-full flex items-center gap-2 px-2 py-2 rounded-md text-left cursor-pointer ${
+                    active ?"bg-[var(--accent-solid)]/20 text-[var(--text-primary)]" :"hover:bg-[var(--bg-elevated)]/70"
                   }`}
                 >
                   {item.kind === "repo" ? (
-                    <FolderGit2 className="w-4 h-4 text-[#58a6ff] shrink-0" />
+                    <FolderGit2 className="w-4 h-4 text-[var(--accent)] shrink-0" />
                   ) : (
-                    <User className="w-4 h-4 text-[#3fb950] shrink-0" />
+                    <User className="w-4 h-4 text-[var(--stat-add)] shrink-0" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-medium truncate">{item.title}</div>
                     {item.subtitle && (
-                      <div className="text-[10px] text-[var(--text-muted)] truncate">{item.subtitle}</div>
+                      <div className="text-2xs text-[var(--text-muted)] truncate">{item.subtitle}</div>
                     )}
                   </div>
-                  <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] shrink-0">
-                    {item.kind === "repo" ? t("repoBadge") : t("profileBadge")}
+                  <span className="text-2xs  tracking-wider text-[var(--text-muted)] shrink-0">
+                    {item.kind ==="repo" ? t("repoBadge") : t("profileBadge")}
                   </span>
                 </button>
               );

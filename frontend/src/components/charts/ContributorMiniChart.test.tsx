@@ -12,10 +12,10 @@ describe("ContributorMiniChart", () => {
         series={[1, 4]}
         sharedMaxY={4}
         metric="commits"
-        isDark
+        language="en"
       />
     );
-    expect(screen.getByRole("img", { name: "commits" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Commits" })).toBeTruthy();
     const rects = container.querySelectorAll("rect");
     expect(rects).toHaveLength(2);
     expect(Number(rects[1].getAttribute("height"))).toBeGreaterThan(Number(rects[0].getAttribute("height")));

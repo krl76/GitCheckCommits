@@ -31,12 +31,12 @@ export function UpdateProgressBar({ progress }: { progress: UpdateProgress }) {
         ? `${formatMB(progress.downloaded)} / ${formatMB(progress.total)} MB · ${pct}%`
         : progress.downloaded > 0
           ? `${formatMB(progress.downloaded)} MB`
-          : "..."
+          : "…"
       : "100%";
 
   return (
-    <div className="w-full space-y-1.5">
-      <div className="flex items-center justify-between gap-2 text-[11px]">
+    <div className="w-full space-y-1">
+      <div className="flex items-center justify-between gap-2 text-2xs">
         <span className="text-[var(--text-primary)] font-medium truncate">{stageLabel}</span>
         <span className="text-[var(--text-muted)] font-mono shrink-0">{rightText}</span>
       </div>
@@ -48,9 +48,9 @@ export function UpdateProgressBar({ progress }: { progress: UpdateProgress }) {
         aria-valuemax={100}
       >
         <div
-          className={`h-full rounded-full bg-gradient-to-r from-[#1f6feb] via-[#58a6ff] to-[#3fb950]${
+          className={`h-full rounded-full bg-[var(--accent)]${
             isDeterminate
-              ? " transition-[width] duration-150 ease-out"
+              ?" transition-[width] duration-150 ease-out"
               : isFinalStage
                 ? " animate-pulse"
                 : " update-indeterminate"

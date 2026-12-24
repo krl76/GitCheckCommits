@@ -35,7 +35,7 @@ describe("themes", () => {
       );
 
       expect(parsed.bgCanvas).toBe("#112233");
-      expect(parsed.accentBar).toBe("#abc");
+      expect(parsed.accentSolid).toBe("#abc");
       expect(parsed.textPrimary).toBe(DEFAULT_CUSTOM_THEME.textPrimary);
       expect(parsed.statAdd).toBe(DEFAULT_CUSTOM_THEME.statAdd);
       expect(parsed.bgSurface).toBe(DEFAULT_CUSTOM_THEME.bgSurface);
@@ -71,7 +71,7 @@ describe("themes", () => {
       expect(root.classList.contains("light")).toBe(false);
       expect(root.style.getPropertyValue("--bg-canvas")).toBe(dark.colors.bgCanvas);
       expect(root.style.getPropertyValue("--bg-surface")).toBe(dark.colors.bgSurface);
-      expect(root.style.getPropertyValue("--accent-bar")).toBe(dark.colors.accentBar);
+      expect(root.style.getPropertyValue("--accent-solid")).toBe(dark.colors.accentSolid);
       expect(root.style.getPropertyValue("color-scheme")).toBe("dark");
     });
 
@@ -94,7 +94,7 @@ describe("themes", () => {
       const root = document.documentElement;
       expect(root.classList.contains("dark")).toBe(true);
       expect(root.style.getPropertyValue("--bg-canvas")).toBe(nord.colors.bgCanvas);
-      expect(root.style.getPropertyValue("--accent-bar")).toBe(nord.colors.accentBar);
+      expect(root.style.getPropertyValue("--accent-solid")).toBe(nord.colors.accentSolid);
     });
 
     it("applies custom theme and computes light/dark color scheme from bgCanvas luminance", () => {
@@ -111,7 +111,7 @@ describe("themes", () => {
       expect(root.classList.contains("light")).toBe(true);
       expect(root.style.getPropertyValue("--bg-canvas")).toBe("#fafafa");
       expect(root.style.getPropertyValue("--bg-surface")).toBe("#f0f0f0");
-      expect(root.style.getPropertyValue("--accent-bar")).toBe("#ff0088");
+      expect(root.style.getPropertyValue("--accent-solid")).toBe("#ff0088");
       expect(root.style.getPropertyValue("color-scheme")).toBe("light");
     });
   });

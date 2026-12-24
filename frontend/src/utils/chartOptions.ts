@@ -1,7 +1,9 @@
 import type { EChartsOption } from "echarts";
 import type { LanguageStat, MetricType, TimeBucket } from "../api/types";
+import { translate } from "../i18n";
 import { formatAxisMonth, formatCount, formatShortDate } from "./format";
 import { prefersReducedMotion } from "./motion";
+import { chartTokens, withAlpha } from "./tokens";
 
 function bucketVal(b: TimeBucket, metric: MetricType): number {
   if (metric === "additions") return b.additions;
@@ -9,15 +11,16 @@ function bucketVal(b: TimeBucket, metric: MetricType): number {
   return b.commits;
 }
 
-function chartTheme(isDark: boolean) {
-  return {
-    gridColor: isDark ? "#21262d" : "#e5e7eb",
-    labelColor: isDark ? "#8b949e" : "#656d76",
-    textColor: isDark ? "#e6edf3" : "#1f2328",
-    barColor: isDark ? "#1f6feb" : "#0969da",
-    tooltipBg: isDark ? "#161b22" : "#ffffff",
-    borderColor: isDark ? "#30363d" : "#d0d7de",
-  };
+/** Short series label for tooltips; the metric name used to leak as raw English. */
+function metricLabel(language: string | undefined, metric: MetricType): string {
+  if (metric === "additions") return translate(language, "colorAdditions");
+  if (metric === "deletions") return translate(language, "colorDeletions");
+  return translate(language, "commitsColumn");
+}
+
+function firstIndex(params: unknown): number {
+  const list = Array.isArray(params) ? params : [params];
+  return (list[0] as { dataIndex?: number })?.dataIndex ?? 0;
 }
 
 export function buildOverviewOption(
@@ -25,9 +28,10 @@ export function buildOverviewOption(
   metric: MetricType,
   startPercent: number,
   endPercent: number,
-  isDark: boolean
+  language: string | undefined
 ): EChartsOption {
-  const { gridColor, labelColor, textColor, barColor, tooltipBg, borderColor } = chartTheme(isDark);
+  const t = chartTokens();
+  const accent = t.accent;
 
   return {
     animationDuration: prefersReducedMotion() ? 0 : 220,
@@ -36,40 +40,39 @@ export function buildOverviewOption(
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      backgroundColor: tooltipBg,
-      borderColor,
-      textStyle: { color: textColor, fontSize: 12 },
+      backgroundColor: t.bgSurface,
+      borderColor: t.borderDefault,
+      textStyle: { color: t.textPrimary, fontSize: 12 },
       formatter: (params: unknown) => {
-        const list = Array.isArray(params) ? params : [params];
-        const idx = (list[0] as { dataIndex?: number })?.dataIndex ?? 0;
-        const b = buckets[idx];
+        const b = buckets[firstIndex(params)];
         if (!b) return "";
+        const commits = translate(language, "commitsColumn");
         return `
           <div style="font-weight:600;margin-bottom:4px">${formatShortDate(b.timestamp)}</div>
-          <div>Commits: <b>${formatCount(b.commits)}</b></div>
-          <div style="color:#3fb950">++ ${formatCount(b.additions)}</div>
-          <div style="color:#f85149">-- ${formatCount(b.deletions)}</div>
+          <div>${commits}: <b>${formatCount(b.commits)}</b></div>
+          <div style="color:${t.statAdd}">++ ${formatCount(b.additions)}</div>
+          <div style="color:${t.statDel}">-- ${formatCount(b.deletions)}</div>
         `;
       },
     },
     xAxis: {
       type: "category",
       data: buckets.map((b) => formatAxisMonth(b.timestamp)),
-      axisLine: { lineStyle: { color: gridColor } },
+      axisLine: { lineStyle: { color: t.borderDefault } },
       axisTick: { show: false },
-      axisLabel: { color: labelColor, fontSize: 11 },
-      splitLine: { show: true, lineStyle: { color: gridColor, type: "dashed" } },
+      axisLabel: { color: t.textMuted, fontSize: 11 },
+      splitLine: { show: true, lineStyle: { color: t.borderDefault, type: "dashed" } },
     },
     yAxis: {
       type: "value",
       position: "right",
-      name: "Contributions",
+      name: translate(language, "chartAxisContributions"),
       nameLocation: "middle",
       nameGap: 40,
       nameRotate: -90,
-      nameTextStyle: { color: labelColor, fontSize: 11 },
-      axisLabel: { color: labelColor, fontSize: 11 },
-      splitLine: { show: true, lineStyle: { color: gridColor, type: "dashed" } },
+      nameTextStyle: { color: t.textMuted, fontSize: 11 },
+      axisLabel: { color: t.textMuted, fontSize: 11 },
+      splitLine: { show: true, lineStyle: { color: t.borderDefault, type: "dashed" } },
     },
     dataZoom: [
       {
@@ -79,26 +82,26 @@ export function buildOverviewOption(
         end: endPercent,
         height: 36,
         bottom: 8,
-        borderColor,
-        backgroundColor: isDark ? "#0d1117" : "#f6f8fa",
-        fillerColor: "rgba(31, 111, 235, 0.18)",
+        borderColor: t.borderDefault,
+        backgroundColor: t.bgCanvas,
+        fillerColor: withAlpha(accent, 0.18),
         dataBackground: {
-          lineStyle: { color: barColor, width: 1 },
-          areaStyle: { color: "rgba(31, 111, 235, 0.14)" },
+          lineStyle: { color: accent, width: 1 },
+          areaStyle: { color: withAlpha(accent, 0.14) },
         },
         selectedDataBackground: {
-          lineStyle: { color: "#388bfd", width: 1.5 },
-          areaStyle: { color: "rgba(56, 139, 253, 0.25)" },
+          lineStyle: { color: t.accentSolidHover, width: 1.5 },
+          areaStyle: { color: withAlpha(t.accentSolidHover, 0.25) },
         },
-        handleStyle: { color: isDark ? "#30363d" : "#d0d7de", borderColor: labelColor },
-        textStyle: { color: labelColor, fontSize: 10 },
+        handleStyle: { color: t.borderStrong, borderColor: t.textMuted },
+        textStyle: { color: t.textMuted, fontSize: 10 },
       },
     ],
     series: [
       {
         type: "bar",
         data: buckets.map((b) => bucketVal(b, metric)),
-        itemStyle: { color: barColor, borderRadius: [2, 2, 0, 0] },
+        itemStyle: { color: accent, borderRadius: [2, 2, 0, 0] },
         barMaxWidth: 14,
       },
     ],
@@ -110,9 +113,9 @@ export function buildMiniChartOption(
   series: number[],
   sharedMaxY: number,
   metric: MetricType,
-  isDark: boolean
+  language: string | undefined
 ): EChartsOption {
-  const { gridColor, labelColor, textColor, barColor, tooltipBg, borderColor } = chartTheme(isDark);
+  const t = chartTokens();
   const yMax = Math.max(1, sharedMaxY);
 
   return {
@@ -122,25 +125,24 @@ export function buildMiniChartOption(
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      backgroundColor: tooltipBg,
-      borderColor,
-      textStyle: { color: textColor, fontSize: 11 },
+      backgroundColor: t.bgSurface,
+      borderColor: t.borderDefault,
+      textStyle: { color: t.textPrimary, fontSize: 11 },
       formatter: (params: unknown) => {
-        const list = Array.isArray(params) ? params : [params];
-        const idx = (list[0] as { dataIndex?: number })?.dataIndex ?? 0;
+        const idx = firstIndex(params);
         const b = buckets[idx];
         const val = series[idx] ?? 0;
         if (!b) return "";
-        return `<div><b>${formatShortDate(b.timestamp)}</b></div><div>${metric}: <b>${formatCount(val)}</b></div>`;
+        return `<div><b>${formatShortDate(b.timestamp)}</b></div><div>${metricLabel(language, metric)}: <b>${formatCount(val)}</b></div>`;
       },
     },
     xAxis: {
       type: "category",
       data: buckets.map((b) => formatAxisMonth(b.timestamp)),
-      axisLine: { lineStyle: { color: gridColor } },
+      axisLine: { lineStyle: { color: t.borderDefault } },
       axisTick: { show: false },
-      axisLabel: { color: labelColor, fontSize: 10, hideOverlap: true },
-      splitLine: { show: true, lineStyle: { color: gridColor, type: "dashed" } },
+      axisLabel: { color: t.textMuted, fontSize: 10, hideOverlap: true },
+      splitLine: { show: true, lineStyle: { color: t.borderDefault, type: "dashed" } },
     },
     yAxis: {
       type: "value",
@@ -148,28 +150,28 @@ export function buildMiniChartOption(
       min: 0,
       max: yMax,
       splitNumber: 3,
-      name: "Contributions",
+      name: translate(language, "chartAxisContributions"),
       nameLocation: "middle",
       nameGap: 32,
       nameRotate: -90,
-      nameTextStyle: { color: labelColor, fontSize: 10 },
-      axisLabel: { color: labelColor, fontSize: 10 },
-      splitLine: { show: true, lineStyle: { color: gridColor, type: "dashed" } },
+      nameTextStyle: { color: t.textMuted, fontSize: 10 },
+      axisLabel: { color: t.textMuted, fontSize: 10 },
+      splitLine: { show: true, lineStyle: { color: t.borderDefault, type: "dashed" } },
     },
     series: [
       {
         type: "bar",
         data: series,
-        itemStyle: { color: barColor, borderRadius: [2, 2, 0, 0] },
+        itemStyle: { color: t.accent, borderRadius: [2, 2, 0, 0] },
         barMaxWidth: 12,
       },
     ],
   };
 }
 
-export function buildLanguageChartOption(langs: LanguageStat[], isDark: boolean): EChartsOption {
+export function buildLanguageChartOption(langs: LanguageStat[]): EChartsOption {
   const top = langs.slice(0, 10);
-  const { gridColor, labelColor, textColor, barColor, tooltipBg, borderColor } = chartTheme(isDark);
+  const t = chartTokens();
 
   return {
     animationDuration: prefersReducedMotion() ? 0 : 200,
@@ -178,20 +180,20 @@ export function buildLanguageChartOption(langs: LanguageStat[], isDark: boolean)
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      backgroundColor: tooltipBg,
-      borderColor,
-      textStyle: { color: textColor, fontSize: 12 },
+      backgroundColor: t.bgSurface,
+      borderColor: t.borderDefault,
+      textStyle: { color: t.textPrimary, fontSize: 12 },
     },
     xAxis: {
       type: "value",
-      axisLabel: { color: labelColor, fontSize: 11 },
-      splitLine: { lineStyle: { color: gridColor, type: "dashed" } },
+      axisLabel: { color: t.textMuted, fontSize: 11 },
+      splitLine: { lineStyle: { color: t.borderDefault, type: "dashed" } },
     },
     yAxis: {
       type: "category",
       inverse: true,
       data: top.map((l) => l.language),
-      axisLabel: { color: textColor, fontSize: 11 },
+      axisLabel: { color: t.textPrimary, fontSize: 11 },
       axisLine: { show: false },
       axisTick: { show: false },
     },
@@ -199,7 +201,7 @@ export function buildLanguageChartOption(langs: LanguageStat[], isDark: boolean)
       {
         type: "bar",
         data: top.map((l) => l.additions + l.deletions),
-        itemStyle: { color: barColor, borderRadius: [0, 3, 3, 0] },
+        itemStyle: { color: t.accent, borderRadius: [0, 3, 3, 0] },
         barMaxWidth: 18,
       },
     ],

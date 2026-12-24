@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, memo } from "react";
 import {
   Activity,
   ChevronDown,
@@ -12,8 +12,9 @@ import {
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { TeamInsights } from "../../api/types";
-import { usePlural, useT } from "../../i18n";
-import { useAppStore } from "../../store/useAppStore";
+import { useT } from "../../i18n";
+import { buildAnalyticsQuery, useAppStore } from "../../store/useAppStore";
+import { heatCellColor } from "../../utils/heatGrid";
 import { formatCount } from "../../utils/format";
 
 const WEEKDAY_KEYS = ["dayMon", "dayTue", "dayWed", "dayThu", "dayFri", "daySat", "daySun"] as const;
@@ -23,36 +24,40 @@ function formatHour(hour: number): string {
   return `${String(hour).padStart(2, "0")}:00`;
 }
 
-function heatCellBg(value: number, maxVal: number): string {
-  if (value <= 0 || maxVal <= 0) return "var(--bg-elevated)";
-  const ratio = value / maxVal;
-  if (ratio <= 0.25) return "#0e4429";
-  if (ratio <= 0.5) return "#006d32";
-  if (ratio <= 0.75) return "#26a641";
-  return "#39d353";
-}
-
 function busFactorStyle(bf: number): string {
-  if (bf <= 1) return "border-[#f85149]/50 bg-[#f85149]/15 text-[#f85149]";
-  if (bf === 2) return "border-[#d29922]/50 bg-[#d29922]/15 text-[#d29922]";
-  return "border-[#3fb950]/50 bg-[#3fb950]/15 text-[#3fb950]";
+  if (bf <= 1) return "border-[var(--stat-del)]/50 bg-[var(--stat-del)]/15 text-[var(--stat-del)]";
+  if (bf === 2) return "border-[var(--stat-warn)]/50 bg-[var(--stat-warn)]/15 text-[var(--stat-warn)]";
+  return "border-[var(--stat-add)]/50 bg-[var(--stat-add)]/15 text-[var(--stat-add)]";
 }
 
-export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boolean }) {
+/* Metrics are rendered as unbordered label/value pairs: one pill in the header carries the headline, everything else is a quiet monospace row. */
+function MetricPair({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="whitespace-nowrap text-2xs">
+      <span className="text-[var(--text-muted)]">{label}</span>{" "}
+      <strong className="font-mono font-medium text-[var(--text-primary)]">{value}</strong>
+    </span>
+  );
+}
+
+export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boolean }) {
   const t = useT();
-  const plural = usePlural();
-  const { selectedRepoIds, buildQuery } = useAppStore();
-  const queryKey = JSON.stringify(buildQuery());
+  const selectedRepoIds = useAppStore((s) => s.selectedRepoIds);
+  const buildQuery = useAppStore((s) => s.buildQuery);
+  /*
+    The fingerprint is a primitive selected from the store, so it is computed
+    once per store change instead of JSON.stringify-ing the query on every
+    render, and the panel only re-renders when the query actually differs.
+  */
+  const queryKey = useAppStore((s) => JSON.stringify(buildAnalyticsQuery(s)));
   const [insights, setInsights] = useState<TeamInsights | null>(null);
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState(true);
-  const [hoveredCell, setHoveredCell] = useState<{
-    dayIdx: number;
-    hour: number;
-    count: number;
-    x: number;
-    y: number;
-  } | null>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const tipWhenRef = useRef<HTMLSpanElement>(null);
+  const tipCountRef = useRef<HTMLElement>(null);
+  const tipUnitRef = useRef<HTMLSpanElement>(null);
+  const tipCellRef = useRef("");
 
   useEffect(() => {
     if (selectedRepoIds.length === 0) {
@@ -94,9 +99,46 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
     return m;
   }, [insights]);
 
+  // Sorting the hygiene breakdown used to happen inline on every render.
+  const typeCounts = useMemo(
+    () =>
+      insights?.commitHygiene
+        ? Object.entries(insights.commitHygiene.typeCounts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 8)
+        : [],
+    [insights]
+  );
+
   if (!loading && (!insights || insights.totalCommits === 0)) {
     return null;
   }
+
+  /*
+    Tooltip content and position are written straight to the DOM node: the
+    panel used to setState on every mousemove over the 168 heatmap cells,
+    re-rendering the whole panel (and both tables) dozens of times a second.
+  */
+  const showTip = (clientX: number, clientY: number, dayIdx: number, hour: number, count: number) => {
+    const el = tipRef.current;
+    if (!el) return;
+    const cellKey = `${dayIdx}-${hour}`;
+    if (tipCellRef.current !== cellKey) {
+      tipCellRef.current = cellKey;
+      if (tipWhenRef.current) tipWhenRef.current.textContent = `${weekdays[dayIdx]} ${formatHour(hour)}`;
+      if (tipCountRef.current) tipCountRef.current.textContent = String(count);
+      if (tipUnitRef.current) tipUnitRef.current.textContent = count === 1 ? t("commitSingular") : t("commitsLower");
+    }
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : clientX + 212;
+    el.style.left = `${Math.min(viewportWidth - 200, Math.max(8, clientX + 12))}px`;
+    el.style.top = `${Math.max(8, clientY - 10)}px`;
+    el.style.display = "block";
+  };
+
+  const hideTip = () => {
+    tipCellRef.current = "";
+    if (tipRef.current) tipRef.current.style.display = "none";
+  };
 
   const chronotypeLabel =
     insights?.chronotype === "owl"
@@ -127,32 +169,26 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
           ) : (
             <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
           )}
-          <Activity className="w-4 h-4 text-[#58a6ff]" />
+          <Activity className="w-4 h-4 text-[var(--accent)]" />
           <h2 className="text-sm font-semibold">{t("teamInsights")}</h2>
-          {loading && <span className="text-[11px] text-[var(--text-muted)]">{t("loading")}</span>}
+          {loading && <span className="text-2xs text-[var(--text-muted)]">{t("loading")}</span>}
         </div>
 
         {insights && insights.totalCommits > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#8957e5]/50 bg-[#8957e5]/15 text-[#d2a8ff] font-medium">
-              {insights.chronotype === "owl" ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent-quiet)] text-[var(--accent)] font-medium">
+              {insights.chronotype ==="owl" ? (
                 <Moon className="w-3 h-3" />
-              ) : insights.chronotype === "lark" ? (
+              ) : insights.chronotype ==="lark" ? (
                 <Sun className="w-3 h-3" />
               ) : (
                 <Clock className="w-3 h-3" />
               )}
               {chronotypeLabel}
             </span>
-            <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] font-mono">
-              {t("weekendLabel")}: <strong className="text-[var(--text-primary)]">{insights.weekendPct.toFixed(1)}%</strong>
-            </span>
-            <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] font-mono">
-              {t("nightLabel")}: <strong className="text-[var(--text-primary)]">{insights.nightPct.toFixed(1)}%</strong>
-            </span>
-            <span className="px-2 py-0.5 rounded-full border border-[#1f6feb]/40 bg-[#1f6feb]/10 text-[#58a6ff] font-mono">
-              {t("peakLabel")}: {peakLabel}
-            </span>
+            <MetricPair label={t("weekendLabel")} value={`${insights.weekendPct.toFixed(1)}%`} />
+            <MetricPair label={t("nightLabel")} value={`${insights.nightPct.toFixed(1)}%`} />
+            <MetricPair label={t("peakLabel")} value={peakLabel} />
           </div>
         )}
       </button>
@@ -160,9 +196,9 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
       {expanded && insights && insights.totalCommits > 0 && (
         <div className="px-4 pb-4 pt-2 border-t border-[var(--border-default)] space-y-4">
           {/* Top row: Heatmap + Churn KPIs */}
-          <div className={`grid grid-cols-1 ${commitsOnly ? "" : "xl:grid-cols-4"} gap-4 items-start`}>
-            <div className={`${commitsOnly ? "" : "xl:col-span-3"} space-y-2 min-w-0`}>
-              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+          <div className={`grid grid-cols-1 ${commitsOnly ?"" :"xl:grid-cols-4"} gap-4 items-start`}>
+            <div className={`${commitsOnly ?"" :"xl:col-span-3"} space-y-2 min-w-0`}>
+              <div className="flex items-center justify-between text-2xs text-[var(--text-muted)]">
                 <span className="font-medium text-[var(--text-primary)]">{t("weekdayHourHeatmap")}</span>
                 <div className="flex items-center gap-1">
                   <span>{t("heatmapLess")}</span>
@@ -170,7 +206,7 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
                     <span
                       key={r}
                       className="w-2.5 h-2.5 rounded-[2px] border border-[var(--border-default)]/40"
-                      style={{ backgroundColor: heatCellBg(r === 0 ? 0 : Math.max(1, Math.round(r * maxHeat)), maxHeat) }}
+                      style={{ backgroundColor: heatCellColor(r === 0 ? 0 : Math.max(1, Math.round(r * maxHeat)), maxHeat) }}
                     />
                   ))}
                   <span>{t("heatmapMore")}</span>
@@ -178,39 +214,42 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
               </div>
 
               <div className="overflow-x-auto pb-1">
+                {/*
+                  A 168-cell heatmap is one picture, not 168 controls: the cells are
+                  hover-only (no keyboard path), so per-cell aria-labels were dead
+                  ARIA. The grid carries one summary label instead.
+                */}
                 <div
+                  role="img"
+                  aria-label={t("heatmapLabel")}
                   className="inline-grid gap-1 items-center"
-                  style={{ gridTemplateColumns: "34px repeat(24, minmax(14px, 1fr))" }}
-                  onMouseLeave={() => setHoveredCell(null)}
+                  style={{ gridTemplateColumns:"34px repeat(24, minmax(14px, 1fr))" }}
+                  onMouseLeave={hideTip}
                 >
                   <div />
                   {HOURS.map((h) => (
                     <div
                       key={`hdr-${h}`}
-                      className="text-[9px] text-center text-[var(--text-muted)] font-mono select-none"
+                      className="text-2xs text-center text-[var(--text-muted)] font-mono select-none"
                     >
-                      {h % 3 === 0 ? String(h).padStart(2, "0") : ""}
+                      {h % 3 === 0 ? String(h).padStart(2,"0") :""}
                     </div>
                   ))}
 
                   {weekdays.map((day, dIdx) => (
                     <div key={WEEKDAY_KEYS[dIdx]} className="contents">
-                      <div className="text-[10px] text-[var(--text-muted)] pr-1 select-none">{day}</div>
+                      <div className="text-2xs text-[var(--text-muted)] pr-1 select-none">{day}</div>
                       {HOURS.map((h) => {
                         const count = insights.heatmap?.[dIdx]?.[h] ?? 0;
                         return (
                           <div
                             key={`${dIdx}-${h}`}
                             data-testid={`heat-cell-${dIdx}-${h}`}
-                            aria-label={`${day} ${formatHour(h)} — ${count} ${count === 1 ? t("commitSingular") : t("commitsLower")}`}
-                            onMouseEnter={(e) =>
-                              setHoveredCell({ dayIdx: dIdx, hour: h, count, x: e.clientX, y: e.clientY })
-                            }
-                            onMouseMove={(e) =>
-                              setHoveredCell({ dayIdx: dIdx, hour: h, count, x: e.clientX, y: e.clientY })
-                            }
+                            aria-hidden="true"
+                            onMouseEnter={(e) => showTip(e.clientX, e.clientY, dIdx, h, count)}
+                            onMouseMove={(e) => showTip(e.clientX, e.clientY, dIdx, h, count)}
                             className="h-4 min-w-[14px] rounded-[2px] border border-[var(--border-default)]/30 transition-transform hover:scale-110"
-                            style={{ backgroundColor: heatCellBg(count, maxHeat) }}
+                            style={{ backgroundColor: heatCellColor(count, maxHeat) }}
                           />
                         );
                       })}
@@ -221,24 +260,24 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
             </div>
 
             {!commitsOnly && (
-              <div className="grid grid-cols-2 xl:grid-cols-1 gap-2.5">
+              <div className="grid grid-cols-2 xl:grid-cols-1 gap-2">
                 <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  <div className="text-2xs  tracking-wider text-[var(--text-muted)]">
                     {t("churnRatioLabel")}
                   </div>
                   <div className="mt-1 text-xl font-semibold font-mono text-[var(--text-primary)]">
                     {insights.churnRatio.toFixed(2)}×
                   </div>
-                  <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{t("deletionsOverAdditions")}</div>
+                  <div className="text-2xs text-[var(--text-muted)] mt-0.5">{t("deletionsOverAdditions")}</div>
                 </div>
                 <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  <div className="text-2xs  tracking-wider text-[var(--text-muted)]">
                     {t("avgCommitSizeLabel")}
                   </div>
-                  <div className="mt-1 text-xl font-semibold font-mono text-[#58a6ff]">
+                  <div className="mt-1 text-xl font-semibold font-mono text-[var(--accent)]">
                     {insights.avgCommitSize.toFixed(1)}
                   </div>
-                  <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{t("linesPerCommit")}</div>
+                  <div className="text-2xs text-[var(--text-muted)] mt-0.5">{t("linesPerCommit")}</div>
                 </div>
               </div>
             )}
@@ -247,56 +286,32 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
           {insights.commitHygiene && insights.commitHygiene.total > 0 && (
             <div
               data-testid="commit-hygiene"
-              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 space-y-2"
+              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 space-y-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                 <span>{t("commitHygieneTitle")}</span>
-                <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                <span className="text-2xs font-mono text-[var(--text-muted)]">
                   {t("conventionalPctLabel")}: {insights.commitHygiene.conventionalPct.toFixed(1)}% (
                   {insights.commitHygiene.conventional}/{insights.commitHygiene.total})
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                {Object.entries(insights.commitHygiene.typeCounts)
-                  .sort((a, b) => b[1] - a[1])
-                  .slice(0, 8)
-                  .map(([type, count]) => (
-                    <span
-                      key={type}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#1f6feb]/40 bg-[#1f6feb]/10 text-[#58a6ff] font-mono"
-                    >
-                      {type} <strong>{count}</strong>
-                    </span>
-                  ))}
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] font-mono">
-                  {t("fixupWipLabel")}: {insights.commitHygiene.fixupWip}
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] font-mono">
-                  {t("avgSubjectLenLabel")}: {insights.commitHygiene.avgSubjectLen.toFixed(1)}
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] font-mono">
-                  {t("longSubjectsLabel")}: {insights.commitHygiene.longSubjects}
-                </span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs">
+                {typeCounts.map(([type, count]) => (
+                  <MetricPair key={type} label={type} value={String(count)} />
+                ))}
+                <MetricPair label={t("fixupWipLabel")} value={String(insights.commitHygiene.fixupWip)} />
+                <MetricPair label={t("avgSubjectLenLabel")} value={insights.commitHygiene.avgSubjectLen.toFixed(1)} />
+                <MetricPair label={t("longSubjectsLabel")} value={String(insights.commitHygiene.longSubjects)} />
               </div>
             </div>
           )}
 
           {commitsOnly ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px]">
-              <div className="flex flex-wrap items-center gap-3 font-mono text-[var(--text-primary)]">
-                <span>
-                  <strong className="text-[#58a6ff]">{formatCount(insights.totalCommits)}</strong>{" "}
-                  <span className="font-sans text-[var(--text-muted)]">
-                    {plural("commitsCountPlural", insights.totalCommits).replace(/^\d+\s*/, "")}
-                  </span>
-                </span>
-                <span className="text-[var(--text-muted)]">·</span>
-                <span>
-                  <span className="font-sans text-[var(--text-muted)]">{t("peakLabel")}:</span>{" "}
-                  <strong>{peakLabel}</strong>
-                </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-2xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <MetricPair label={t("peakLabel")} value={peakLabel} />
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-[#d29922]/40 bg-[#d29922]/10 text-[#d29922] text-[10px]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--stat-warn)]/40 bg-[var(--stat-warn)]/10 text-[var(--stat-warn)] text-2xs">
                 <ShieldAlert className="w-3 h-3 shrink-0" />
                 {t("commitsOnlyInsightsNote")}
               </span>
@@ -304,34 +319,34 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3 space-y-2 min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <FileCode2 className="w-3.5 h-3.5 text-[#f0883e]" />
+              <div className="flex items-center gap-1 text-xs font-semibold">
+                <FileCode2 className="w-3.5 h-3.5 text-[var(--stat-warn)]" />
                 <span>{t("hotspotsTitle")}</span>
               </div>
-              {insights.hotspots.length === 0 ? (
-                <div className="text-[11px] text-[var(--text-muted)] py-3">{t("noHotspots")}</div>
+              {(insights.hotspots ?? []).length === 0 ? (
+                <div className="text-2xs text-[var(--text-muted)] py-3">{t("noHotspots")}</div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-[11px]">
+                  <table className="w-full text-2xs">
                     <thead>
                       <tr className="text-left text-[var(--text-muted)] border-b border-[var(--border-default)]">
-                        <th className="pb-1.5 font-medium">{t("fileColumn")}</th>
-                        <th className="pb-1.5 font-medium text-right whitespace-nowrap pl-2">{t("commitsColumn")}</th>
-                        <th className="pb-1.5 font-medium text-right whitespace-nowrap pl-2">+/-</th>
+                        <th className="pb-1 font-medium">{t("fileColumn")}</th>
+                        <th className="pb-1 font-medium text-right whitespace-nowrap pl-2">{t("commitsColumn")}</th>
+                        <th className="pb-1 font-medium text-right whitespace-nowrap pl-2">+/-</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border-default)]/50">
-                      {insights.hotspots.slice(0, 8).map((hs) => (
+                      {(insights.hotspots ?? []).slice(0, 8).map((hs) => (
                         <tr key={hs.filePath}>
-                          <td className="py-1.5 font-mono text-[var(--text-primary)] truncate max-w-[240px]" title={hs.filePath}>
+                          <td className="py-1 font-mono text-[var(--text-primary)] truncate max-w-[240px]" title={hs.filePath}>
                             {hs.filePath}
                           </td>
-                          <td className="py-1.5 text-right font-mono text-[var(--text-muted)] pl-2 whitespace-nowrap">
+                          <td className="py-1 text-right font-mono text-[var(--text-muted)] pl-2 whitespace-nowrap">
                             {formatCount(hs.commits)}
                           </td>
-                          <td className="py-1.5 text-right font-mono pl-2 whitespace-nowrap">
-                            <span className="text-[#3fb950]">+{formatCount(hs.additions)}</span>{" "}
-                            <span className="text-[#f85149]">-{formatCount(hs.deletions)}</span>
+                          <td className="py-1 text-right font-mono pl-2 whitespace-nowrap">
+                            <span className="text-[var(--stat-add)]">+{formatCount(hs.additions)}</span>{" "}
+                            <span className="text-[var(--stat-del)]">-{formatCount(hs.deletions)}</span>
                           </td>
                         </tr>
                       ))}
@@ -342,39 +357,39 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
             </div>
 
             <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3 space-y-2 min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <FolderGit2 className="w-3.5 h-3.5 text-[#3fb950]" />
+              <div className="flex items-center gap-1 text-xs font-semibold">
+                <FolderGit2 className="w-3.5 h-3.5 text-[var(--stat-add)]" />
                 <span>{t("codeOwnershipTitle")}</span>
               </div>
               {insights.ownership.length === 0 ? (
-                <div className="text-[11px] text-[var(--text-muted)] py-3">{t("noOwnership")}</div>
+                <div className="text-2xs text-[var(--text-muted)] py-3">{t("noOwnership")}</div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-[11px]">
+                  <table className="w-full text-2xs">
                     <thead>
                       <tr className="text-left text-[var(--text-muted)] border-b border-[var(--border-default)]">
-                        <th className="pb-1.5 font-medium">{t("directoryColumn")}</th>
-                        <th className="pb-1.5 font-medium pl-2">{t("topOwnerColumn")}</th>
-                        <th className="pb-1.5 font-medium text-right pl-2 whitespace-nowrap">{t("shareColumn")}</th>
-                        <th className="pb-1.5 font-medium text-right pl-2 whitespace-nowrap">BF</th>
+                        <th className="pb-1 font-medium">{t("directoryColumn")}</th>
+                        <th className="pb-1 font-medium pl-2">{t("topOwnerColumn")}</th>
+                        <th className="pb-1 font-medium text-right pl-2 whitespace-nowrap">{t("shareColumn")}</th>
+                        <th className="pb-1 font-medium text-right pl-2 whitespace-nowrap">BF</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border-default)]/50">
                       {insights.ownership.slice(0, 8).map((own) => (
                         <tr key={own.directory}>
-                          <td className="py-1.5 font-mono text-[var(--text-primary)] truncate max-w-[160px]" title={own.directory}>
+                          <td className="py-1 font-mono text-[var(--text-primary)] truncate max-w-[160px]" title={own.directory}>
                             {own.directory}
                           </td>
-                          <td className="py-1.5 pl-2 text-[var(--text-muted)] truncate max-w-[130px]" title={own.topAuthor}>
+                          <td className="py-1 pl-2 text-[var(--text-muted)] truncate max-w-[130px]" title={own.topAuthor}>
                             {own.topAuthor}
                           </td>
-                          <td className="py-1.5 text-right font-mono text-[var(--text-primary)] pl-2 whitespace-nowrap">
+                          <td className="py-1 text-right font-mono text-[var(--text-primary)] pl-2 whitespace-nowrap">
                             {own.sharePct.toFixed(0)}%
                           </td>
-                          <td className="py-1.5 text-right pl-2 whitespace-nowrap">
+                          <td className="py-1 text-right pl-2 whitespace-nowrap">
                             <span
                               title={t("busFactorTooltip")}
-                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border text-[10px] font-mono ${busFactorStyle(own.busFactor)}`}
+                              className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full border text-2xs font-mono ${busFactorStyle(own.busFactor)}`}
                             >
                               {own.busFactor <= 1 && <ShieldAlert className="w-2.5 h-2.5" />}
                               {own.busFactor}
@@ -392,23 +407,13 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
         </div>
       )}
 
-      {hoveredCell && (
-        <div
-          role="tooltip"
-          className="fixed z-50 pointer-events-none rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] shadow-lg font-mono"
-          style={{
-            left: Math.min(
-              typeof window !== "undefined" ? window.innerWidth - 200 : hoveredCell.x + 12,
-              Math.max(8, hoveredCell.x + 12)
-            ),
-            top: Math.max(8, hoveredCell.y - 10),
-            transform: "translateY(-100%)",
-          }}
-        >
-          {weekdays[hoveredCell.dayIdx]} {formatHour(hoveredCell.hour)} —{" "}
-          <strong>{hoveredCell.count}</strong> {hoveredCell.count === 1 ? t("commitSingular") : t("commitsLower")}
-        </div>
-      )}
+      <div
+        ref={tipRef}
+        role="tooltip"
+        className="hidden fixed left-0 top-0 z-50 -translate-y-full pointer-events-none rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-2xs shadow-lg font-mono"
+      >
+        <span ref={tipWhenRef} /> — <strong ref={tipCountRef} /> <span ref={tipUnitRef} />
+      </div>
     </section>
   );
-}
+});

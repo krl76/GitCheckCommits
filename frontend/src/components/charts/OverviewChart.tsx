@@ -9,7 +9,7 @@ interface OverviewChartProps {
   metric: MetricType;
   windowStart: number;
   windowEnd: number;
-  isDark: boolean;
+  language: string | undefined;
   onRangeChange: (fromUnix: number | null, toUnix: number | null) => void;
   onInstance?: (inst: echarts.ECharts | null) => void;
 }
@@ -19,7 +19,7 @@ export function OverviewChart({
   metric,
   windowStart,
   windowEnd,
-  isDark,
+  language,
   onRangeChange,
   onInstance,
 }: OverviewChartProps) {
@@ -45,8 +45,8 @@ export function OverviewChart({
   }, [buckets, windowStart, windowEnd]);
 
   const option = useMemo(
-    () => buildOverviewOption(buckets, metric, startPct, endPct, isDark),
-    [buckets, metric, startPct, endPct, isDark]
+    () => buildOverviewOption(buckets, metric, startPct, endPct, language),
+    [buckets, metric, startPct, endPct, language]
   );
 
   const handleZoom = (sPct: number, ePct: number) => {

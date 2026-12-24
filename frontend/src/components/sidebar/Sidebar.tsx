@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, memo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   ChevronDown,
   ChevronRight,
@@ -60,7 +61,7 @@ interface SidebarProps {
   onOpenSupport?: () => void;
 }
 
-export function Sidebar({
+export const Sidebar = memo(function Sidebar({
   onOpenAddRemote,
   onOpenAddProfile,
   onOpenAliases,
@@ -137,7 +138,7 @@ export function Sidebar({
     syncingProfileIds,
     workspaces,
     aliases,
-    settings,
+    avatarsOnlineEnabled,
     syncProgress,
     selectOnlyRepo,
     toggleRepoSelection,
@@ -160,14 +161,55 @@ export function Sidebar({
     refreshRepos,
     refreshDashboard,
     setToast,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      repos: s.repos,
+      repoGroups: s.repoGroups,
+      selectedRepoIds: s.selectedRepoIds,
+      profiles: s.profiles,
+      selectedProfileIds: s.selectedProfileIds,
+      unifiedProfiles: s.unifiedProfiles,
+      activeUnifiedProfileId: s.activeUnifiedProfileId,
+      viewMode: s.viewMode,
+      syncingProfileIds: s.syncingProfileIds,
+      workspaces: s.workspaces,
+      aliases: s.aliases,
+      avatarsOnlineEnabled: s.settings.avatarsOnlineEnabled,
+      syncProgress: s.syncProgress,
+      selectOnlyRepo: s.selectOnlyRepo,
+      toggleRepoSelection: s.toggleRepoSelection,
+      toggleGroupSelection: s.toggleGroupSelection,
+      selectWorkspace: s.selectWorkspace,
+      createRepoGroup: s.createRepoGroup,
+      updateRepoGroup: s.updateRepoGroup,
+      deleteRepoGroup: s.deleteRepoGroup,
+      reorderRepoGroups: s.reorderRepoGroups,
+      moveRepos: s.moveRepos,
+      autoGroupReposByOwner: s.autoGroupReposByOwner,
+      syncGitHubProfile: s.syncGitHubProfile,
+      removeGitHubProfile: s.removeGitHubProfile,
+      setSelfGitHubProfile: s.setSelfGitHubProfile,
+      selectOnlyProfile: s.selectOnlyProfile,
+      toggleProfileSelection: s.toggleProfileSelection,
+      createUnifiedProfile: s.createUnifiedProfile,
+      deleteUnifiedProfile: s.deleteUnifiedProfile,
+      selectUnifiedProfile: s.selectUnifiedProfile,
+      refreshRepos: s.refreshRepos,
+      refreshDashboard: s.refreshDashboard,
+      setToast: s.setToast,
+    }))
+  );
 
   useEffect(() => {
-    const onResize = () => {
-      if (window.innerWidth < 760) setCollapsed(true);
+    // A resize listener fired on every frame of a drag-resize; matchMedia only
+    // notifies when the breakpoint is actually crossed.
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 759px)");
+    const onBreakpoint = (e: MediaQueryListEvent) => {
+      if (e.matches) setCollapsed(true);
     };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    mq.addEventListener("change", onBreakpoint);
+    return () => mq.removeEventListener("change", onBreakpoint);
   }, []);
 
   const clearDragState = () => {
@@ -288,52 +330,67 @@ export function Sidebar({
     }
   };
 
-  const showRepoSearch = repos.length >= 4;
-  const trimmedRepoSearch = repoSearch.trim().toLowerCase();
-  const visibleRepos = showRepoSearch
-    ? repos.filter((r) => {
-        if (repoQuickFilter === "local" && r.sourceType !== "local") return false;
-        if (repoQuickFilter === "remote" && r.sourceType !== "remote") return false;
-        if (repoQuickFilter === "errors" && !r.lastError) return false;
-        if (trimmedRepoSearch) {
-          const hay = `${r.name} ${r.ownerName ?? ""} ${r.sourceLocation}`.toLowerCase();
-          if (!hay.includes(trimmedRepoSearch)) return false;
+  /*
+    Filtering, grouping and sorting the repo tree used to run on every render —
+    and the sidebar re-renders whenever the store changes (sync progress,
+    dashboard refresh, …). These derived structures only depend on the repos,
+    the groups and the sidebar's own filter inputs.
+  */
+  const { showRepoSearch, sortedGroups, rawGroupCounts, reposByGroup, ungroupedRepos, canAutoGroup } = useMemo(() => {
+      const searchEnabled = repos.length >= 4;
+      const query = repoSearch.trim().toLowerCase();
+      const visible = searchEnabled
+        ? repos.filter((r) => {
+            if (repoQuickFilter === "local" && r.sourceType !== "local") return false;
+            if (repoQuickFilter === "remote" && r.sourceType !== "remote") return false;
+            if (repoQuickFilter === "errors" && !r.lastError) return false;
+            if (query) {
+              const hay = `${r.name} ${r.ownerName ?? ""} ${r.sourceLocation}`.toLowerCase();
+              if (!hay.includes(query)) return false;
+            }
+            return true;
+          })
+        : repos;
+
+      const groups = [...repoGroups].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+      const ids = new Set(groups.map((g) => g.id));
+      const counts = new Map<number, number>();
+      for (const g of groups) {
+        counts.set(g.id, 0);
+      }
+      for (const r of repos) {
+        const gid = r.groupId ?? null;
+        if (gid !== null && ids.has(gid)) {
+          counts.set(gid, (counts.get(gid) ?? 0) + 1);
         }
-        return true;
-      })
-    : repos;
+      }
+      const byGroup = new Map<number, Repository[]>();
+      for (const g of groups) {
+        byGroup.set(g.id, []);
+      }
+      const ungrouped: Repository[] = [];
+      for (const r of visible) {
+        const gid = r.groupId ?? null;
+        if (gid !== null && ids.has(gid)) {
+          byGroup.get(gid)!.push(r);
+        } else {
+          ungrouped.push(r);
+        }
+      }
+      for (const list of byGroup.values()) {
+        list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+      }
+      ungrouped.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
 
-  const sortedGroups = [...repoGroups].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-  const groupIdSet = new Set(sortedGroups.map((g) => g.id));
-  const rawGroupCounts = new Map<number, number>();
-  for (const g of sortedGroups) {
-    rawGroupCounts.set(g.id, 0);
-  }
-  for (const r of repos) {
-    const gid = r.groupId ?? null;
-    if (gid !== null && groupIdSet.has(gid)) {
-      rawGroupCounts.set(gid, (rawGroupCounts.get(gid) ?? 0) + 1);
-    }
-  }
-  const reposByGroup = new Map<number, Repository[]>();
-  for (const g of sortedGroups) {
-    reposByGroup.set(g.id, []);
-  }
-  const ungroupedRepos: Repository[] = [];
-  for (const r of visibleRepos) {
-    const gid = r.groupId ?? null;
-    if (gid !== null && groupIdSet.has(gid)) {
-      reposByGroup.get(gid)!.push(r);
-    } else {
-      ungroupedRepos.push(r);
-    }
-  }
-  for (const list of reposByGroup.values()) {
-    list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
-  }
-  ungroupedRepos.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
-
-  const canAutoGroup = ungroupedRepos.some((r) => Boolean(r.ownerName && r.ownerName.trim()));
+      return {
+        showRepoSearch: searchEnabled,
+        sortedGroups: groups,
+        rawGroupCounts: counts,
+        reposByGroup: byGroup,
+        ungroupedRepos: ungrouped,
+        canAutoGroup: ungrouped.some((r) => Boolean(r.ownerName && r.ownerName.trim())),
+      };
+    }, [repos, repoGroups, repoSearch, repoQuickFilter]);
 
   const renderRepoRow = (r: Repository, containerGroupId: number | null, containerRepos: Repository[]) => {
     const checked = selectedRepoIds.includes(r.id);
@@ -392,23 +449,25 @@ export function Sidebar({
           clearDragState();
           void moveRepos(containerGroupId, nextOrder);
         }}
-        className={`relative group rounded-md px-2 py-1.5 border ${
-          checked ? "border-[#1f6feb]/70 bg-[#1f6feb]/10" : "border-transparent hover:bg-[var(--bg-elevated)]/60"
+        className={`relative group rounded-md px-2 py-1 border ${
+          checked ?"border-[var(--accent-solid)]/70 bg-[var(--accent-solid)]/10" :"border-transparent hover:bg-[var(--bg-elevated)]/60"
         } ${isDragging ? "opacity-50" : ""}`}
       >
         {dropEdge === "before" && (
-          <div className="pointer-events-none absolute -top-0.5 left-1 right-1 h-0.5 bg-[#58a6ff] rounded-full" />
+          <div className="pointer-events-none absolute -top-0.5 left-1 right-1 h-0.5 bg-[var(--accent)] rounded-full" />
         )}
-        {dropEdge === "after" && (
-          <div className="pointer-events-none absolute -bottom-0.5 left-1 right-1 h-0.5 bg-[#58a6ff] rounded-full" />
+        {dropEdge ==="after" && (
+          <div className="pointer-events-none absolute -bottom-0.5 left-1 right-1 h-0.5 bg-[var(--accent)] rounded-full" />
         )}
         <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={checked}
-            onChange={() => toggleRepoSelection(r.id)}
-            className="accent-[#1f6feb] rounded"
-          />
+          <label className="flex items-center justify-center min-w-7 min-h-7 shrink-0 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => toggleRepoSelection(r.id)}
+              className="accent-[var(--accent-solid)] rounded"
+            />
+          </label>
           <button
             type="button"
             onClick={() => selectOnlyRepo(r.id)}
@@ -417,24 +476,24 @@ export function Sidebar({
             <RepoOwnerIcon
               ownerName={r.ownerName}
               ownerAvatarUrl={r.ownerAvatarUrl}
-              onlineEnabled={settings.avatarsOnlineEnabled}
+              onlineEnabled={avatarsOnlineEnabled}
             />
             <div className="min-w-0 flex-1">
               <div className="text-xs font-medium truncate" title={r.ownerName ? `${r.ownerName}/${r.name}` : r.name}>
                 {r.name}
               </div>
-              <div className="text-[10px] text-[var(--text-muted)] truncate">
-                {r.ownerName ? `${r.ownerName} • ` : ""}
-                {r.sourceType === "remote" ? (r.cloneMode === "commits_only" ? t("remoteCommitsLabel") : t("remote")) : t("local")} •{" "}
+              <div className="text-2xs text-[var(--text-muted)] truncate">
+                {r.ownerName ? `${r.ownerName} • ` :""}
+                {r.sourceType ==="remote" ? (r.cloneMode ==="commits_only" ? t("remoteCommitsLabel") : t("remote")) : t("local")} •{" "}
                 {formatRelativeSync(r.lastSyncedAt, t("neverSynced"))}
               </div>
             </div>
           </button>
-          <div className={`flex items-center gap-1 ${busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
+          <div className={`flex items-center gap-1 ${busy ?"opacity-100" :"opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
             <button
               onClick={() => void handleRevealRepo(r.id)}
               title={r.sourceType === "remote" ? `${t("sidebarRevealCache")} (${r.cachePath})` : `${t("sidebarRevealFolder")} (${r.cachePath})`}
-              className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
             >
               <FolderOpen className="w-3.5 h-3.5" />
             </button>
@@ -442,7 +501,7 @@ export function Sidebar({
               <button
                 onClick={() => void api.cancelSync(r.id).catch((err) => setToast(String(err)))}
                 title={t("cancelSync")}
-                className="text-[#f85149]"
+                className="text-[var(--stat-del)]"
               >
                 <XCircle className="w-3.5 h-3.5" />
               </button>
@@ -450,41 +509,41 @@ export function Sidebar({
               <button
                 onClick={() => void api.syncRepo(r.id).catch((err) => setToast(String(err)))}
                 title={t("sync")}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
             )}
             <button
               onClick={() => void handleRemoveRepo(r.id)}
-              title={r.sourceType === "remote" ? t("removeRepoCache") : t("removeRepoList")}
-              className="text-[var(--text-muted)] hover:text-[#f85149]"
+              title={r.sourceType ==="remote" ? t("removeRepoCache") : t("removeRepoList")}
+              className="text-[var(--text-muted)] hover:text-[var(--stat-del)] min-w-7 min-h-7 inline-flex items-center justify-center"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
         {busy && (
-          <div className="mt-1 text-[10px] text-[#58a6ff] truncate">{prog.message}</div>
+          <div className="mt-1 text-2xs text-[var(--accent)] truncate">{prog.message}</div>
         )}
         {r.lastError && !busy && (
           <div className="mt-1 space-y-1">
-            <div className="flex items-center justify-between gap-1 text-[10px] text-[#f85149]">
+            <div className="flex items-center justify-between gap-1 text-2xs text-[var(--stat-del)]">
               <span className="truncate" title={r.lastError}>{r.lastError}</span>
-              {r.sourceType === "remote" && editingTokenRepoId !== r.id && (
+              {r.sourceType ==="remote" && editingTokenRepoId !== r.id && (
                 <button
                   type="button"
                   onClick={() => {
                     setEditingTokenRepoId(r.id);
                     setTokenDraft("");
                   }}
-                  className="shrink-0 underline text-[#58a6ff]"
+                  className="shrink-0 underline text-[var(--accent)]"
                 >
                   {t("tokenBtn")}
                 </button>
               )}
             </div>
-            {r.sourceType === "remote" && editingTokenRepoId === r.id && (
+            {r.sourceType ==="remote" && editingTokenRepoId === r.id && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -505,12 +564,12 @@ export function Sidebar({
                   placeholder={t("patBlankToClear")}
                   aria-label={t("patTokenFor").replace("{name}", r.name)}
                   autoFocus
-                  className="min-w-0 flex-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                  className="min-w-0 flex-1 text-2xs px-1 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
                 />
                 <button
                   type="submit"
                   disabled={savingToken}
-                  className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
+                  className="shrink-0 text-2xs px-1 py-0.5 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
                 >
                   {t("save")}
                 </button>
@@ -520,7 +579,7 @@ export function Sidebar({
                     setEditingTokenRepoId(null);
                     setTokenDraft("");
                   }}
-                  className="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  className="shrink-0 text-2xs px-1 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                 >
                   {t("cancel")}
                 </button>
@@ -564,7 +623,7 @@ export function Sidebar({
     <aside className="w-56 lg:w-64 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col shrink-0">
       <div className="px-3 py-3 border-b border-[var(--border-default)] flex items-center justify-between">
         <span className="font-semibold text-sm tracking-tight">GitCheckCommits</span>
-        <button onClick={() => setCollapsed(true)} className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]">
+        <button onClick={() => setCollapsed(true)} className="p-1 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]">
           <PanelLeftClose className="w-4 h-4" />
         </button>
       </div>
@@ -572,13 +631,13 @@ export function Sidebar({
       <div className="p-3 flex gap-2 border-b border-[var(--border-default)]">
         <button
           onClick={handleAddLocal}
-          className="flex-1 min-w-0 flex items-center justify-center gap-1.5 text-xs font-medium py-1.5 px-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#8b949e] whitespace-nowrap"
+          className="flex-1 min-w-0 flex items-center justify-center gap-1 text-xs font-medium py-1 px-2 min-h-7 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] whitespace-nowrap"
         >
           <FolderPlus className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t("local")}</span>
         </button>
         <button
           onClick={onOpenAddRemote}
-          className="flex-1 min-w-0 flex items-center justify-center gap-1.5 text-xs font-medium py-1.5 px-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#8b949e] whitespace-nowrap"
+          className="flex-1 min-w-0 flex items-center justify-center gap-1 text-xs font-medium py-1 px-2 min-h-7 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] whitespace-nowrap"
         >
           <Globe className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t("remote")}</span>
         </button>
@@ -586,14 +645,14 @@ export function Sidebar({
 
       {workspaces.length > 0 && (
         <div className="px-3 py-2 border-b border-[var(--border-default)]">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-1.5 flex items-center gap-1">
+          <div className="text-2xs  tracking-wider text-[var(--text-muted)] mb-1 flex items-center gap-1">
             <Layers className="w-3 h-3" /> {t("workspaces")}
           </div>
           <div className="flex flex-wrap gap-1">
             {workspaces.map((ws) => (
               <span
                 key={ws.id}
-                className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-[var(--border-default)] hover:border-[#58a6ff]"
+                className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-[var(--border-default)] hover:border-[var(--accent)]"
               >
                 <button onClick={() => selectWorkspace(ws)}>
                   {ws.name} ({ws.repoIds.length})
@@ -609,7 +668,7 @@ export function Sidebar({
                     }
                   }}
                   title={t("deleteWorkspace")}
-                  className="text-[var(--text-muted)] hover:text-[#f85149]"
+                  className="text-[var(--text-muted)] hover:text-[var(--stat-del)] min-w-7 min-h-7 inline-flex items-center justify-center"
                 >
                   ×
                 </button>
@@ -619,8 +678,8 @@ export function Sidebar({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
-        <div className="px-1 text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
+      <nav aria-label={t("sidebarLabel")} className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
+        <div className="px-1 text-2xs  tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
           <span className="truncate">{t("repositories")} ({repos.length})</span>
           <div className="flex items-center gap-1 shrink-0">
             {canAutoGroup && (
@@ -629,7 +688,7 @@ export function Sidebar({
                 onClick={() => void autoGroupReposByOwner()}
                 title={t("autoGroup")}
                 aria-label={t("autoGroup")}
-                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
               >
                 <Wand2 className="w-3 h-3" />
               </button>
@@ -643,7 +702,7 @@ export function Sidebar({
               }}
               title={t("newGroup")}
               aria-label={t("newGroup")}
-              className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
             >
               <FolderPlus className="w-3 h-3" />
             </button>
@@ -653,7 +712,7 @@ export function Sidebar({
                 onClick={() => void api.syncRepos(selectedRepoIds).catch((err) => setToast(String(err)))}
                 title={t("sync")}
                 aria-label={t("sync")}
-                className="p-0.5 rounded text-[#58a6ff] hover:bg-[var(--bg-elevated)]"
+                className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--accent)] hover:bg-[var(--bg-elevated)]"
               >
                 <RefreshCw className="w-3 h-3" />
               </button>
@@ -662,7 +721,7 @@ export function Sidebar({
         </div>
 
         {showRepoSearch && (
-          <div className="px-1 py-1 space-y-1.5">
+          <div className="px-1 py-1 space-y-1">
             <div className="relative">
               <Search className="w-3 h-3 text-[var(--text-muted)] absolute left-2 top-1/2 -translate-y-1/2" />
               <input
@@ -671,11 +730,11 @@ export function Sidebar({
                 onChange={(e) => setRepoSearch(e.target.value)}
                 placeholder={t("searchReposPlaceholder")}
                 aria-label={t("searchReposAria")}
-                className="w-full text-[11px] pl-6 pr-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                className="w-full text-2xs pl-6 pr-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
               />
             </div>
             <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-default)]">
-              {(["all", "local", "remote", "errors"] as const).map((chip) => {
+              {(["all","local","remote","errors"] as const).map((chip) => {
                 const active = repoQuickFilter === chip;
                 const label =
                   chip === "all" ? t("all") : chip === "local" ? t("local") : chip === "remote" ? t("remote") : t("errorsFilter");
@@ -685,10 +744,10 @@ export function Sidebar({
                     type="button"
                     title={label}
                     onClick={() => setRepoQuickFilter(chip)}
-                    className={`text-[10px] py-1 px-1 rounded truncate cursor-pointer transition-colors ${
+                    className={`text-2xs py-1 px-1 rounded truncate cursor-pointer transition-colors ${
                       active
-                        ? "bg-[#1f6feb]/20 text-[#58a6ff] font-medium"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        ?"bg-[var(--accent-solid)]/20 text-[var(--accent)] font-medium"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     }`}
                   >
                     {label}
@@ -700,7 +759,7 @@ export function Sidebar({
         )}
 
         {creatingGroup && (
-          <form onSubmit={(e) => void handleCreateGroup(e)} className="px-1 py-1.5 space-y-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60">
+          <form onSubmit={(e) => void handleCreateGroup(e)} className="px-1 py-1 space-y-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60">
             <input
               type="text"
               value={newGroupName}
@@ -716,12 +775,12 @@ export function Sidebar({
               className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
             />
             {selectedRepoIds.length > 0 && (
-              <label className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] cursor-pointer">
+              <label className="flex items-center gap-1 text-2xs text-[var(--text-muted)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeSelectedInGroup}
                   onChange={(e) => setIncludeSelectedInGroup(e.target.checked)}
-                  className="accent-[#1f6feb] rounded"
+                  className="accent-[var(--accent-solid)] rounded"
                 />
                 {t("includeSelected")} ({selectedRepoIds.length})
               </label>
@@ -733,14 +792,14 @@ export function Sidebar({
                   setCreatingGroup(false);
                   setNewGroupName("");
                 }}
-                className="text-[10px] px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                className="text-2xs px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
               >
                 {t("cancel")}
               </button>
               <button
                 type="submit"
                 disabled={!newGroupName.trim()}
-                className="text-[10px] px-2 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
+                className="text-2xs px-2 py-0.5 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
               >
                 {t("create")}
               </button>
@@ -784,7 +843,7 @@ export function Sidebar({
                 void moveRepos(g.id, nextOrder);
               }}
               className={`rounded-md border ${
-                isGroupDropHighlighted ? "border-[#58a6ff]" : "border-transparent"
+                isGroupDropHighlighted ?"border-[var(--accent)]" :"border-transparent"
               }`}
             >
               <div
@@ -848,17 +907,17 @@ export function Sidebar({
                     void reorderRepoGroups(nextGroupIds);
                   }
                 }}
-                className={`relative group flex items-center gap-1.5 px-1 py-1 rounded-md border ${
+                className={`relative group flex items-center gap-1 px-1 py-1 rounded-md border ${
                   isGroupDropHighlighted
-                    ? "border-[#58a6ff] bg-[#58a6ff]/10"
+                    ?"border-[var(--accent)] bg-[var(--accent)]/10"
                     : "border-transparent hover:bg-[var(--bg-elevated)]/60"
                 } ${draggingId?.kind === "group" && draggingId.id === g.id ? "opacity-50" : ""}`}
               >
                 {reorderEdge === "before" && (
-                  <div className="pointer-events-none absolute -top-0.5 left-1 right-1 h-0.5 bg-[#58a6ff] rounded-full" />
+                  <div className="pointer-events-none absolute -top-0.5 left-1 right-1 h-0.5 bg-[var(--accent)] rounded-full" />
                 )}
-                {reorderEdge === "after" && (
-                  <div className="pointer-events-none absolute -bottom-0.5 left-1 right-1 h-0.5 bg-[#58a6ff] rounded-full" />
+                {reorderEdge ==="after" && (
+                  <div className="pointer-events-none absolute -bottom-0.5 left-1 right-1 h-0.5 bg-[var(--accent)] rounded-full" />
                 )}
                 <button
                   type="button"
@@ -878,7 +937,7 @@ export function Sidebar({
                     }
                   }}
                   onChange={() => toggleGroupSelection(g.id)}
-                  className="accent-[#1f6feb] rounded shrink-0"
+                  className="accent-[var(--accent-solid)] rounded shrink-0"
                 />
                 {g.color && (
                   <span
@@ -907,7 +966,7 @@ export function Sidebar({
                 ) : (
                   <div className="min-w-0 flex-1 flex items-center gap-1 text-xs font-medium">
                     <span className="truncate">{g.name}</span>
-                    <span className="text-[10px] text-[var(--text-muted)] shrink-0">({memberRepos.length})</span>
+                    <span className="text-2xs text-[var(--text-muted)] shrink-0">({memberRepos.length})</span>
                   </div>
                 )}
                 {renamingGroupId !== g.id && (
@@ -920,7 +979,7 @@ export function Sidebar({
                         }
                       }}
                       title={t("syncGroup")}
-                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     >
                       <RefreshCw className="w-3 h-3" />
                     </button>
@@ -931,7 +990,7 @@ export function Sidebar({
                         setRenameDraft(g.name);
                       }}
                       title={t("renameGroup")}
-                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     >
                       <Pencil className="w-3 h-3" />
                     </button>
@@ -939,7 +998,7 @@ export function Sidebar({
                       type="button"
                       onClick={() => void deleteRepoGroup(g.id)}
                       title={t("deleteGroup")}
-                      className="text-[var(--text-muted)] hover:text-[#f85149]"
+                      className="text-[var(--text-muted)] hover:text-[var(--stat-del)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -953,7 +1012,7 @@ export function Sidebar({
                 </div>
               )}
               {!g.collapsed && (rawGroupCounts.get(g.id) ?? 0) === 0 && (
-                <div className="mx-2 my-1 px-2 py-2 rounded border border-dashed border-[var(--border-default)] text-[10px] text-center text-[var(--text-muted)]">
+                <div className="mx-2 my-1 px-2 py-2 rounded border border-dashed border-[var(--border-default)] text-2xs text-center text-[var(--text-muted)]">
                   {t("dropRepoHere")}
                 </div>
               )}
@@ -982,8 +1041,8 @@ export function Sidebar({
               clearDragState();
               void moveRepos(null, nextOrder);
             }}
-            className={`px-1 pt-2 pb-0.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)] rounded border ${
-              ungroupedHighlight ? "border-[#58a6ff] bg-[#58a6ff]/10" : "border-transparent"
+            className={`px-1 pt-2 pb-0.5 text-2xs  tracking-wider text-[var(--text-muted)] rounded border ${
+              ungroupedHighlight ?"border-[var(--accent)] bg-[var(--accent)]/10" :"border-transparent"
             }`}
           >
             {t("ungrouped")} ({ungroupedRepos.length})
@@ -1000,21 +1059,21 @@ export function Sidebar({
               value={wsName}
               onChange={(e) => setWsName(e.target.value)}
               placeholder={t("saveGroupAsPlaceholder")}
-              className="flex-1 text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+              className="flex-1 text-xs px-2 py-1 min-h-7 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
             />
-            <button onClick={handleSaveWorkspace} className="text-xs px-2 py-1 rounded bg-[#238636] text-white">
+            <button onClick={handleSaveWorkspace} className="text-xs px-2 py-1 min-h-7 inline-flex items-center rounded bg-[var(--accent-solid)] text-[var(--accent-fg)]">
               {t("save")}
             </button>
           </div>
         )}
 
         <div className="pt-3 mt-2 border-t border-[var(--border-default)] space-y-1">
-          <div className="px-1 text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
+          <div className="px-1 text-2xs  tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
             <span className="truncate">{t("profiles")} ({profiles.length})</span>
             <div className="flex items-center gap-1 shrink-0">
               {selectedProfileIds.length >= 2 && (
                 <>
-                  <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded-full bg-[#1f6feb]/20 text-[#58a6ff] border border-[#1f6feb]/40">
+                  <span className="px-1 py-0.5 text-2xs font-semibold rounded-full bg-[var(--accent-solid)]/20 text-[var(--accent)] border border-[var(--accent-solid)]/40">
                     {t("compare")}
                   </span>
                   <button
@@ -1026,7 +1085,7 @@ export function Sidebar({
                         setUnifiedNameDraft(first ? first.displayName || first.login : "");
                       }
                     }}
-                    className="px-1.5 py-0.5 text-[9px] font-semibold rounded-full bg-gradient-to-r from-[#1f6feb]/25 to-[#fc6d26]/25 text-[var(--text-primary)] border border-[#58a6ff]/40 hover:border-[#58a6ff] cursor-pointer"
+                    className="px-1 py-0.5 text-2xs font-semibold rounded-full bg-[var(--accent-quiet)] text-[var(--text-primary)] border border-[var(--accent)]/40 hover:border-[var(--accent)] cursor-pointer"
                   >
                     {t("combineProfiles")}
                   </button>
@@ -1037,7 +1096,7 @@ export function Sidebar({
                 onClick={() => onOpenAddProfile?.()}
                 aria-label={t("addGitHubProfile")}
                 title={t("addGitHubProfile")}
-                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
                 <UserPlus className="w-3 h-3" />
               </button>
@@ -1047,7 +1106,7 @@ export function Sidebar({
           {combiningProfiles && selectedProfileIds.length >= 2 && (
             <form
               onSubmit={(e) => void handleCombineProfiles(e)}
-              className="px-1 py-1.5 space-y-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60"
+              className="px-1 py-1 space-y-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60"
             >
               <input
                 type="text"
@@ -1070,14 +1129,14 @@ export function Sidebar({
                     setCombiningProfiles(false);
                     setUnifiedNameDraft("");
                   }}
-                  className="text-[10px] px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  className="text-2xs px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                 >
                   {t("cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={!unifiedNameDraft.trim()}
-                  className="text-[10px] px-2 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
+                  className="text-2xs px-2 py-0.5 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
                 >
                   {t("save")}
                 </button>
@@ -1088,7 +1147,7 @@ export function Sidebar({
           {unifiedProfiles.length > 0 && (
             <div className="space-y-0.5 pb-1 mb-1 border-b border-[var(--border-default)]/50">
               {unifiedProfiles.map((u) => {
-                const isActive = viewMode === "unified-profile" && activeUnifiedProfileId === u.id;
+                const isActive = viewMode ==="unified-profile" && activeUnifiedProfileId === u.id;
                 const memberProfiles = u.memberIds
                   .map((id) => profiles.find((p) => p.id === id))
                   .filter((p): p is NonNullable<typeof p> => Boolean(p));
@@ -1099,9 +1158,9 @@ export function Sidebar({
                   <div
                     key={u.id}
                     data-testid={`unified-profile-row-${u.id}`}
-                    className={`group rounded-md px-2 py-1.5 border ${
+                    className={`group rounded-md px-2 py-1 border ${
                       isActive
-                        ? "border-[#58a6ff]/70 bg-gradient-to-r from-[#1f6feb]/15 to-[#fc6d26]/10"
+                        ?"border-[var(--accent)]/70 bg-[var(--accent-quiet)]"
                         : "border-transparent hover:bg-[var(--bg-elevated)]/60"
                     }`}
                   >
@@ -1118,15 +1177,15 @@ export function Sidebar({
                             className="w-5 h-5 rounded-full object-cover border border-[var(--border-default)] shrink-0"
                           />
                         ) : (
-                          <div className="w-5 h-5 rounded-full bg-gradient-to-br from-[#1f6feb]/30 to-[#fc6d26]/30 text-[var(--text-primary)] flex items-center justify-center text-[9px] font-semibold shrink-0">
+                          <div className="w-5 h-5 rounded-full bg-[var(--accent-quiet)] text-[var(--text-primary)] flex items-center justify-center text-2xs font-semibold shrink-0">
                             {getInitials(u.displayName)}
                           </div>
                         )}
                         <span className="text-xs font-semibold truncate">{u.displayName}</span>
-                        <span className="px-1 py-0.2 text-[8px] font-bold uppercase rounded bg-gradient-to-r from-[#1f6feb]/25 to-[#fc6d26]/25 text-[var(--text-primary)] border border-[#58a6ff]/40 shrink-0">
+                        <span className="px-1 py-0.5 text-2xs font-bold  rounded bg-[var(--accent-quiet)] text-[var(--text-primary)] border border-[var(--accent)]/40 shrink-0">
                           {badgeText}
                         </span>
-                        <span className="text-[10px] text-[var(--text-muted)] shrink-0">
+                        <span className="text-2xs text-[var(--text-muted)] shrink-0">
                           ({u.memberIds.length})
                         </span>
                       </button>
@@ -1135,7 +1194,7 @@ export function Sidebar({
                         onClick={() => void deleteUnifiedProfile(u.id)}
                         title={t("deleteUnified")}
                         aria-label={t("deleteUnified")}
-                        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--text-muted)] hover:text-[#f85149] shrink-0"
+                        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--text-muted)] hover:text-[var(--stat-del)] shrink-0"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -1150,7 +1209,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={() => onOpenAddProfile?.()}
-              className="w-full flex items-center justify-center gap-1.5 px-2 py-2 rounded-md border border-dashed border-[var(--border-default)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[#58a6ff] hover:bg-[var(--bg-elevated)]/40 transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-md border border-dashed border-[var(--border-default)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)]/40 transition-colors cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5 shrink-0" />
               <span>{t("emptyProfileHint")}</span>
@@ -1165,8 +1224,8 @@ export function Sidebar({
                 <div
                   key={p.id}
                   data-testid={`profile-row-${p.id}`}
-                  className={`group rounded-md px-2 py-1.5 border ${
-                    checked ? "border-[#1f6feb]/70 bg-[#1f6feb]/10" : "border-transparent hover:bg-[var(--bg-elevated)]/60"
+                  className={`group rounded-md px-2 py-1 border ${
+                    checked ?"border-[var(--accent-solid)]/70 bg-[var(--accent-solid)]/10" :"border-transparent hover:bg-[var(--bg-elevated)]/60"
                   }`}
                 >
                   <div className="flex items-center gap-2">
@@ -1175,7 +1234,7 @@ export function Sidebar({
                       aria-label={t("selectProfileLabel").replace("{login}", p.login)}
                       checked={checked}
                       onChange={() => toggleProfileSelection(p.id)}
-                      className="accent-[#1f6feb] rounded shrink-0"
+                      className="accent-[var(--accent-solid)] rounded shrink-0"
                     />
                     <button
                       type="button"
@@ -1189,41 +1248,41 @@ export function Sidebar({
                           className="w-5 h-5 rounded-full object-cover border border-[var(--border-default)] shrink-0"
                         />
                       ) : (
-                        <div className="w-5 h-5 rounded-full bg-[#1f6feb]/20 text-[#58a6ff] flex items-center justify-center text-[9px] font-semibold shrink-0">
+                        <div className="w-5 h-5 rounded-full bg-[var(--accent-solid)]/20 text-[var(--accent)] flex items-center justify-center text-2xs font-semibold shrink-0">
                           {getInitials(p.displayName || p.login)}
                         </div>
                       )}
                       <span className="text-xs font-medium truncate">{p.login}</span>
-                      {p.provider === "gitlab" && (
-                        <span className="px-1 py-0.2 text-[9px] font-semibold uppercase rounded bg-[#fc6d26]/20 text-[#fc6d26] border border-[#fc6d26]/40 shrink-0">
+                      {p.provider ==="gitlab" && (
+                        <span className="px-1 py-0.5 text-2xs font-semibold  rounded bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] border border-[var(--provider-gitlab)]/40 shrink-0">
                           GL
                         </span>
                       )}
                       {p.isSelf && (
-                        <span className="px-1 py-0.2 text-[9px] font-semibold uppercase rounded bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50 shrink-0">
+                        <span className="px-1 py-0.5 text-2xs font-semibold  rounded bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50 shrink-0">
                           {t("me")}
                         </span>
                       )}
                     </button>
                     <div
                       className={`flex items-center gap-1 shrink-0 ${
-                        syncing ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                        syncing ?"opacity-100" :"opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => void syncGitHubProfile(p.id)}
                         title={t("syncProfile")}
-                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                       >
-                        <RefreshCw className={`w-3 h-3 ${syncing ? "animate-spin" : ""}`} />
+                        <RefreshCw className={`w-3 h-3 ${syncing ?"animate-spin" :""}`} />
                       </button>
                       {!p.isSelf && (
                         <button
                           type="button"
                           onClick={() => void setSelfGitHubProfile(p.id)}
                           title={t("setAsMyProfile")}
-                          className="text-[var(--text-muted)] hover:text-[#e3b341]"
+                          className="text-[var(--text-muted)] hover:text-[var(--stat-warn)]"
                         >
                           <Star className="w-3 h-3" />
                         </button>
@@ -1232,14 +1291,14 @@ export function Sidebar({
                         type="button"
                         onClick={() => void removeGitHubProfile(p.id)}
                         title={t("removeProfile")}
-                        className="text-[var(--text-muted)] hover:text-[#f85149]"
+                        className="text-[var(--text-muted)] hover:text-[var(--stat-del)] min-w-7 min-h-7 inline-flex items-center justify-center"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
                   {p.lastError && (
-                    <div className="mt-1 text-[10px] text-[#f85149] truncate" title={p.lastError}>
+                    <div className="mt-1 text-2xs text-[var(--stat-del)] truncate" title={p.lastError}>
                       {p.lastError}
                     </div>
                   )}
@@ -1248,7 +1307,7 @@ export function Sidebar({
             })}
           </div>
         </div>
-      </div>
+      </nav>
 
       {contextMenu && (() => {
         const menuRepos = contextMenu.kind === "repo" ? repos.find((r) => r.id === contextMenu.repoId) : undefined;
@@ -1258,7 +1317,7 @@ export function Sidebar({
         const maxY = typeof window !== "undefined" ? window.innerHeight - 180 : contextMenu.y;
         const left = Math.max(8, Math.min(contextMenu.x, maxX));
         const top = Math.max(8, Math.min(contextMenu.y, maxY));
-        const itemClass = "w-full text-left px-3 py-1.5 text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-2";
+        const itemClass = "w-full text-left px-3 py-1 text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-2";
         const run = (action: () => void) => {
           setContextMenu(null);
           action();
@@ -1286,7 +1345,7 @@ export function Sidebar({
                 <button
                   type="button"
                   role="menuitem"
-                  className={itemClass + " text-[#f85149]"}
+                  className={itemClass +" text-[var(--stat-del)]"}
                   onClick={() => run(() => void handleRemoveRepo(menuRepos.id))}
                 >
                   {t("remove")}
@@ -1324,7 +1383,7 @@ export function Sidebar({
                 <button
                   type="button"
                   role="menuitem"
-                  className={itemClass + " text-[#f85149]"}
+                  className={itemClass +" text-[var(--stat-del)]"}
                   onClick={() => run(() => void deleteRepoGroup(menuGroup.id))}
                 >
                   {t("deleteGroup")}
@@ -1336,23 +1395,23 @@ export function Sidebar({
       })()}
 
       <div className="p-2 border-t border-[var(--border-default)] space-y-1 text-xs">
-        <button onClick={onOpenAliases} className="w-full flex items-center justify-between px-2 py-1.5 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={onOpenAliases} className="w-full flex items-center justify-between px-2 py-1 min-h-7 rounded hover:bg-[var(--bg-elevated)]">
           <span className="flex items-center gap-2"><Users className="w-3.5 h-3.5" /> {t("authorAliases")}</span>
           {suggestionCount > 0 && (
-            <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#1f6feb] text-white">{suggestionCount}</span>
+            <span className="px-1 py-0.5 text-2xs rounded-full bg-[var(--accent-solid)] text-[var(--accent-fg)]">{suggestionCount}</span>
           )}
         </button>
-        <button onClick={onOpenNoise} className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={onOpenNoise} className="w-full flex items-center gap-2 px-2 py-1 min-h-7 rounded hover:bg-[var(--bg-elevated)]">
           <Filter className="w-3.5 h-3.5" /> {t("noiseFilter")}
         </button>
-        <button onClick={onOpenSettings} className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={onOpenSettings} className="w-full flex items-center gap-2 px-2 py-1 min-h-7 rounded hover:bg-[var(--bg-elevated)]">
           <Settings className="w-3.5 h-3.5" /> {t("settings")}
         </button>
         {onOpenSupport && (
           <button
             type="button"
             onClick={onOpenSupport}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            className="w-full flex items-center gap-2 px-2 py-1 min-h-7 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
           >
             <Star className="w-3.5 h-3.5" /> {t("supportStar")}
           </button>
@@ -1360,4 +1419,4 @@ export function Sidebar({
       </div>
     </aside>
   );
-}
+});

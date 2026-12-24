@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Trash2, GitMerge, Pencil, Check, Plus, Info, GripVertical } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { api } from "../../api/client";
 import type { AliasGroup, AliasState } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
@@ -21,7 +22,14 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
   const [newEmailError, setNewEmailError] = useState<string | null>(null);
   const [dropTargetGroupId, setDropTargetGroupId] = useState<number | null>(null);
   const draggedEmailRef = useRef<string | null>(null);
-  const { selectedRepoIds, refreshRepos, refreshDashboard, setToast } = useAppStore();
+  const { selectedRepoIds, refreshRepos, refreshDashboard, setToast } = useAppStore(
+    useShallow((s) => ({
+      selectedRepoIds: s.selectedRepoIds,
+      refreshRepos: s.refreshRepos,
+      refreshDashboard: s.refreshDashboard,
+      setToast: s.setToast,
+    }))
+  );
 
   const reload = async () => {
     const s = await api.listAliases();
@@ -224,7 +232,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
           <h2 className="text-sm font-semibold">{t("aliasTitle")}</h2>
           <div className="flex items-center gap-2">
             {selectedRepoIds.length > 0 && (
-              <button onClick={() => void handleImportMailmap()} className="text-xs px-2.5 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]">
+              <button onClick={() => void handleImportMailmap()} className="text-xs px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]">
                 {t("importMailmap")}
               </button>
             )}
@@ -235,8 +243,8 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
         </div>
 
         <div className="p-4 overflow-y-auto space-y-5 text-xs">
-          <div className="p-2.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 flex items-start gap-2 text-[11px] text-[var(--text-muted)]">
-            <Info className="w-3.5 h-3.5 text-[#58a6ff] shrink-0 mt-0.5" />
+          <div className="p-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 flex items-start gap-2 text-2xs text-[var(--text-muted)]">
+            <Info className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 mt-0.5" />
             <span>
               {t("aliasHintPart1")}{" "}
               <strong className="text-[var(--text-primary)]">{t("aliasHintAddEmail")}</strong> {t("aliasHintPart2")}{" "}
@@ -247,16 +255,16 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
 
           {state && state.suggestions.length > 0 && (
             <div className="space-y-2">
-              <h3 className="font-semibold text-[#58a6ff]">{t("suggestedDuplicates")}</h3>
+              <h3 className="font-semibold text-[var(--accent)]">{t("suggestedDuplicates")}</h3>
               {state.suggestions.map((sug, i) => (
-                <div key={i} className="p-2.5 rounded border border-[#1f6feb]/40 bg-[#1f6feb]/10 flex items-center justify-between gap-2">
+                <div key={i} className="p-2 rounded border border-[var(--accent-solid)]/40 bg-[var(--accent-solid)]/10 flex items-center justify-between gap-2">
                   <div>
                     <div className="font-medium">{sug.suggestedName} <span className="text-[var(--text-muted)]">({sug.reason})</span></div>
-                    <div className="font-mono text-[11px] text-[var(--text-muted)]">{sug.emails.join(" + ")}</div>
+                    <div className="font-mono text-2xs text-[var(--text-muted)]">{sug.emails.join(" +")}</div>
                   </div>
                   <button
                     onClick={() => void mergeEmails(sug.suggestedName, sug.emails)}
-                    className="px-2.5 py-1 rounded bg-[#1f6feb] text-white flex items-center gap-1 shrink-0"
+                    className="px-2 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] flex items-center gap-1 shrink-0"
                   >
                     <GitMerge className="w-3 h-3" /> {t("merge")}
                   </button>
@@ -299,9 +307,9 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                         void addEmailsToGroup(g, [email]);
                       }
                     }}
-                    className={`p-2.5 rounded border transition-colors space-y-2 ${
+                    className={`p-2 rounded border transition-colors space-y-2 ${
                       isDropTarget
-                        ? "border-[#58a6ff] bg-[#1f6feb]/10"
+                        ?"border-[var(--accent)] bg-[var(--accent-solid)]/10"
                         : "border-[var(--border-default)]"
                     }`}
                   >
@@ -313,19 +321,19 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                               e.preventDefault();
                               void handleRenameGroup(g);
                             }}
-                            className="flex items-center gap-1.5 mb-1"
+                            className="flex items-center gap-1 mb-1"
                           >
                             <input
                               autoFocus
                               value={editingName}
                               onChange={(e) => setEditingName(e.target.value)}
                               placeholder={t("displayName")}
-                              className="flex-1 px-2 py-1 text-xs rounded bg-[var(--bg-canvas)] border border-[#1f6feb]"
+                              className="flex-1 px-2 py-1 text-xs rounded bg-[var(--bg-canvas)] border border-[var(--accent-solid)]"
                             />
                             <button
                               type="submit"
                               title={t("saveName")}
-                              className="p-1 rounded bg-[#238636] text-white"
+                              className="p-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)]"
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>
@@ -359,7 +367,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                               setNewEmailError(null);
                             }
                           }}
-                          className="px-2 py-1 rounded text-[11px] flex items-center gap-1 border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                          className="px-2 py-1 rounded text-2xs flex items-center gap-1 border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                           title={t("addEmailToGroup")}
                         >
                           <Plus className="w-3 h-3" /> {t("addEmail")}
@@ -370,7 +378,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                               setEditingGroupId(g.id);
                               setEditingName(g.canonicalName);
                             }}
-                            className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                             title={t("renameGroup")}
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -378,7 +386,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                         )}
                         <button
                           onClick={() => void handleDeleteGroup(g.id)}
-                          className="p-1.5 rounded text-[#f85149] hover:bg-[var(--bg-elevated)]"
+                          className="p-1 rounded text-[var(--stat-del)] hover:bg-[var(--bg-elevated)]"
                           title={t("unmergeGroup")}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -386,11 +394,11 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1">
                       {g.memberEmails.map((email) => (
                         <span
                           key={email}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono text-[11px] text-[var(--text-muted)]"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono text-2xs text-[var(--text-muted)]"
                         >
                           <span className="break-all">{email}</span>
                           <button
@@ -399,7 +407,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                             onClick={() => void removeEmailFromGroup(g, email)}
                             aria-label={`Remove ${email} from ${g.canonicalName}`}
                             title={isLastEmail ? t("unmergeLastEmailHint") : `${t("remove")} ${email}`}
-                            className="p-0.5 rounded hover:text-[#f85149] disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="p-0.5 rounded hover:text-[var(--stat-del)] disabled:opacity-30 disabled:cursor-not-allowed"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -408,13 +416,13 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                     </div>
 
                     {isAddingEmail && (
-                      <div className="pt-1.5 border-t border-[var(--border-default)] space-y-2">
+                      <div className="pt-1 border-t border-[var(--border-default)] space-y-2">
                         <form
                           onSubmit={(e) => {
                             e.preventDefault();
                             void handleAddCustomEmailSubmit(g);
                           }}
-                          className="flex items-center gap-1.5"
+                          className="flex items-center gap-1"
                         >
                           <input
                             autoFocus
@@ -432,11 +440,11 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                             }}
                             aria-label={`Add email to ${g.canonicalName}`}
                             placeholder="name@example.com"
-                            className="flex-1 px-2 py-1 text-xs font-mono rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] focus:border-[#58a6ff] outline-none"
+                            className="flex-1 px-2 py-1 text-xs font-mono rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] focus:border-[var(--accent)]"
                           />
                           <button
                             type="submit"
-                            className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium"
+                            className="px-2 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium"
                           >
                             {t("add")}
                           </button>
@@ -453,18 +461,18 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                           </button>
                         </form>
                         {newEmailError && (
-                          <div className="text-[11px] text-[#f85149]">{newEmailError}</div>
+                          <div className="text-2xs text-[var(--stat-del)]">{newEmailError}</div>
                         )}
                         {state.ungrouped.length > 0 && (
                           <div className="space-y-1">
-                            <div className="text-[10px] text-[var(--text-muted)]">{t("quickAddFromUngrouped")}</div>
+                            <div className="text-2xs text-[var(--text-muted)]">{t("quickAddFromUngrouped")}</div>
                             <div className="flex flex-wrap gap-1">
                               {state.ungrouped.slice(0, 8).map((u) => (
                                 <button
                                   key={u.emailNorm}
                                   type="button"
                                   onClick={() => void addEmailsToGroup(g, [u.emailNorm])}
-                                  className="px-1.5 py-0.5 rounded border border-[var(--border-default)] hover:border-[#58a6ff] font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                  className="px-1 py-0.5 rounded border border-[var(--border-default)] hover:border-[var(--accent)] font-mono text-2xs text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                                 >
                                   + {u.emailNorm}
                                 </button>
@@ -502,7 +510,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                   <button
                     type="button"
                     onClick={() => void handleAddSelectedToGroup()}
-                    className="px-3 py-1 rounded bg-[#1f6feb] text-white font-medium shrink-0"
+                    className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium shrink-0"
                   >
                     {t("addToGroup")} ({selected.length})
                   </button>
@@ -514,11 +522,11 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                     value={canonicalName}
                     onChange={(e) => setCanonicalName(e.target.value)}
                     placeholder={`${t("canonicalNamePlaceholder")} ${pickBestName(selected)})`}
-                    className="flex-1 px-2.5 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+                    className="flex-1 px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
                   />
                   <button
                     onClick={() => void mergeEmails(canonicalName, selected)}
-                    className="px-3 py-1.5 rounded bg-[#238636] text-white font-medium"
+                    className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium"
                   >
                     {t("merge")} {selected.length}
                   </button>
@@ -526,7 +534,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
               )}
               <div className="max-h-56 overflow-y-auto divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded">
                 {state.ungrouped.length === 0 ? (
-                  <div className="px-2.5 py-3 text-center text-[var(--text-muted)]">
+                  <div className="px-2 py-3 text-center text-[var(--text-muted)]">
                     {t("allEmailsGrouped")}
                   </div>
                 ) : (
@@ -549,7 +557,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                           draggedEmailRef.current = null;
                           setDropTargetGroupId(null);
                         }}
-                        className="flex items-center justify-between px-2.5 py-1.5 cursor-grab active:cursor-grabbing hover:bg-[var(--bg-elevated)]/50"
+                        className="flex items-center justify-between px-2 py-1 cursor-grab active:cursor-grabbing hover:bg-[var(--bg-elevated)]/50"
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           <GripVertical className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
@@ -561,7 +569,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                                 prev.includes(u.emailNorm) ? prev.filter((x) => x !== u.emailNorm) : [...prev, u.emailNorm]
                               )
                             }
-                            className="accent-[#1f6feb]"
+                            className="accent-[var(--accent-solid)]"
                           />
                           <span className="font-medium truncate">{u.latestName}</span>
                           <span className="font-mono text-[var(--text-muted)] truncate">&lt;{u.emailNorm}&gt;</span>

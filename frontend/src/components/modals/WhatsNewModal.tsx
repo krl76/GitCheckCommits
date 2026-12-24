@@ -26,8 +26,8 @@ export function WhatsNewModal({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-[var(--accent-bar)]" />
+            <h2 className="text-sm font-semibold flex items-center gap-1">
+              <Sparkles className="w-4 h-4 text-[var(--accent)]" />
               {t("whatsNewTitle")}
             </h2>
             <p className="text-[var(--text-muted)]">
@@ -42,14 +42,14 @@ export function WhatsNewModal({
           <button
             type="button"
             onClick={() => openExternalUrl(url)}
-            className="px-3 py-1.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
+            className="px-3 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
           >
             {t("viewReleaseNotes")}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded bg-[var(--accent-bar)] hover:bg-[var(--accent-bar-hover)] text-white font-medium"
+            className="px-3 py-1 rounded bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] font-medium"
           >
             {t("close")}
           </button>

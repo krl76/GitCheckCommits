@@ -1,32 +1,61 @@
 import type { PeriodPreset } from "../api/types";
 import { intlLocale } from "./locale";
 
+/*
+  Intl.*Format construction is one of the most expensive things JS does, and
+  these helpers are called per row / per chart bucket. One formatter per locale
+  is cached and reused.
+*/
+const numberFormats = new Map<string, Intl.NumberFormat>();
+const shortDateFormats = new Map<string, Intl.DateTimeFormat>();
+const axisMonthFormats = new Map<string, Intl.DateTimeFormat>();
+const relativeTimeFormats = new Map<string, Intl.RelativeTimeFormat>();
+
+function cached<T>(cache: Map<string, T>, locale: string, create: () => T): T {
+  let formatter = cache.get(locale);
+  if (!formatter) {
+    formatter = create();
+    cache.set(locale, formatter);
+  }
+  return formatter;
+}
+
 export function formatCount(n: number): string {
-  return new Intl.NumberFormat(intlLocale()).format(Math.trunc(n));
+  return cached(numberFormats, intlLocale(), () => new Intl.NumberFormat(intlLocale())).format(Math.trunc(n));
 }
 
 export function formatShortDate(unixSec: number): string {
   if (!unixSec) return "";
-  return new Intl.DateTimeFormat(intlLocale(), {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(unixSec * 1000));
+  return cached(
+    shortDateFormats,
+    intlLocale(),
+    () =>
+      new Intl.DateTimeFormat(intlLocale(), {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+  ).format(new Date(unixSec * 1000));
 }
 
 export function formatAxisMonth(unixSec: number): string {
-  return new Intl.DateTimeFormat(intlLocale(), {
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(unixSec * 1000));
+  return cached(
+    axisMonthFormats,
+    intlLocale(),
+    () =>
+      new Intl.DateTimeFormat(intlLocale(), {
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+  ).format(new Date(unixSec * 1000));
 }
 
 export function formatRelativeSync(unixSec: number | null, neverSynced = "Never synced"): string {
   if (!unixSec) return neverSynced;
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSec);
-  const rtf = new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" });
+  const rtf = cached(relativeTimeFormats, intlLocale(), () => new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" }));
   if (diff < 60) return rtf.format(0, "second");
   if (diff < 3600) return rtf.format(-Math.floor(diff / 60), "minute");
   if (diff < 86400) return rtf.format(-Math.floor(diff / 3600), "hour");

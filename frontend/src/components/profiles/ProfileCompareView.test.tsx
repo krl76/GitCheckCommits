@@ -15,9 +15,9 @@ vi.mock("../charts/EChartBox", () => ({
   ),
 }));
 
-import type { GitHubProfile, GitHubProfileDetail } from "../../api/types";
-import { useAppStore } from "../../store/useAppStore";
-import { ProfileCompareView } from "./ProfileCompareView";
+import type { GitHubProfile, GitHubProfileDetail } from"../../api/types";
+import { useAppStore } from"../../store/useAppStore";
+import { ProfileCompareView } from"./ProfileCompareView";
 
 function makeProfile(id: number, login: string, overrides: Partial<GitHubProfile> = {}): GitHubProfile {
   return {

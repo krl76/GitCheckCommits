@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { toPng } from "html-to-image";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -27,6 +26,7 @@ import type {
 } from "../../api/types";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
+import { categoryColor, chartTokens } from "../../utils/tokens";
 import { formatCount, getInitials } from "../../utils/format";
 import { formatExportError } from "../../utils/exportPng";
 import { Modal } from "./Modal";
@@ -56,17 +56,6 @@ const SLIDE_SLUGS: Record<SlideIndex, string> = {
 };
 
 const DAY_MS = 86_400_000;
-const WRAPPED_LANG_COLORS = [
-  "#58a6ff",
-  "#3fb950",
-  "#d2a8ff",
-  "#f0883e",
-  "#f85149",
-  "#79c0ff",
-  "#e3b341",
-  "#8b949e",
-];
-
 function formatDayUTC(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
@@ -114,19 +103,20 @@ function formatStreakPeriod(
   return `${startStr} – ${endStr}`;
 }
 
+/* Heat cells are plain DOM nodes, so the themed custom properties resolve in place. */
 function heatmapColor(commits: number, maxCommits: number): string {
-  if (commits <= 0) return "rgba(255,255,255,0.06)";
+  if (commits <= 0) return "var(--heat-0)";
   if (maxCommits <= 4) {
-    if (commits === 1) return "#0e4429";
-    if (commits === 2) return "#006d32";
-    if (commits === 3) return "#26a641";
-    return "#39d353";
+    if (commits === 1) return "var(--heat-1)";
+    if (commits === 2) return "var(--heat-2)";
+    if (commits === 3) return "var(--heat-3)";
+    return "var(--heat-4)";
   }
   const ratio = commits / maxCommits;
-  if (ratio <= 0.25) return "#0e4429";
-  if (ratio <= 0.5) return "#006d32";
-  if (ratio <= 0.75) return "#26a641";
-  return "#39d353";
+  if (ratio <= 0.25) return "var(--heat-1)";
+  if (ratio <= 0.5) return "var(--heat-2)";
+  if (ratio <= 0.75) return "var(--heat-3)";
+  return "var(--heat-4)";
 }
 
 function waitForPaint(): Promise<void> {
@@ -151,41 +141,55 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function useCountUp(
+const formatDayCount = (value: number) => `${value}d`;
+const formatPercentValue = (value: number) => `${value}%`;
+
+/*
+  The counters kept the animated value in state, so every animation frame
+  re-rendered this whole modal — ~40 renders per counter, four counters per
+  slide. The value is written straight into the text node through a ref, so
+  the count-up no longer touches React at all. `format` must be stable
+  (module-level) so the effect does not restart on every render.
+*/
+function useCountUpText(
   target: number,
   resetKey: string,
   enabled: boolean,
+  format: (value: number) => string,
   duration = 650
-): number {
-  const [value, setValue] = useState(() => (enabled ? 0 : target));
+): { ref: RefObject<HTMLSpanElement | null>; initialText: string } {
+  const ref = useRef<HTMLSpanElement>(null);
+  const animate = enabled && !prefersReducedMotion() && target !== 0;
 
   useEffect(() => {
-    if (!enabled || prefersReducedMotion() || target === 0) {
-      setValue(target);
+    const el = ref.current;
+    if (!el) return;
+    if (!animate) {
+      el.textContent = format(target);
       return;
     }
 
     let rafId = 0;
     const startTime = performance.now();
-    setValue(0);
+    el.textContent = format(0);
 
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const t = Math.min(1, elapsed / duration);
       const eased = 1 - Math.pow(1 - t, 3);
-      setValue(Math.round(target * eased));
+      el.textContent = format(Math.round(target * eased));
       if (t < 1) {
         rafId = requestAnimationFrame(tick);
       } else {
-        setValue(target);
+        el.textContent = format(target);
       }
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [target, resetKey, enabled, duration]);
+  }, [target, resetKey, animate, duration, format]);
 
-  return enabled && !prefersReducedMotion() ? value : target;
+  return { ref, initialText: animate ? format(0) : format(target) };
 }
 
 export function WrappedModal({
@@ -492,7 +496,7 @@ export function WrappedModal({
           .map(([language, commits], idx) => ({
             language,
             percentage: Math.round((commits / totalMappedCommits) * 1000) / 10,
-            color: WRAPPED_LANG_COLORS[idx % WRAPPED_LANG_COLORS.length],
+            color: categoryColor(idx),
           }));
       }
     }
@@ -571,38 +575,44 @@ export function WrappedModal({
 
   const animEnabled = open && !exporting;
   const countResetKey = `${year}-${slideIndex}-${open}`;
-  const animTotalContributions = useCountUp(
+  const animTotalContributions = useCountUpText(
     totalContributions,
     countResetKey,
-    animEnabled && (slideIndex === 0 || slideIndex === 3)
+    animEnabled && (slideIndex === 0 || slideIndex === 3),
+    formatCount
   );
-  const animPeakCommits = useCountUp(
+  const animPeakCommits = useCountUpText(
     peakDay?.commits ?? 0,
     countResetKey,
-    animEnabled && slideIndex === 0
+    animEnabled && slideIndex === 0,
+    formatCount
   );
-  const animLongestStreak = useCountUp(
+  const animLongestStreak = useCountUpText(
     longestStreak,
     countResetKey,
-    animEnabled && slideIndex === 0
+    animEnabled && slideIndex === 0,
+    formatDayCount
   );
-  const animComparisonPct = useCountUp(
+  const animComparisonPct = useCountUpText(
     comparison?.pct ?? 0,
     countResetKey,
-    animEnabled && slideIndex === 3
+    animEnabled && slideIndex === 3,
+    formatPercentValue
   );
 
   if (!open) return null;
 
   const captureSlidePng = async (): Promise<string> => {
     if (!posterRef.current) throw new Error("Poster canvas not ready");
+    // html-to-image is ~292 kB: load it only when a PNG is actually requested.
+    const { toPng } = await import("html-to-image");
     return toPng(posterRef.current, {
       width: 1200,
       height: 675,
       canvasWidth: 2400,
       canvasHeight: 1350,
       pixelRatio: 2,
-      backgroundColor: "#0b1020",
+      backgroundColor: chartTokens().bgCanvas,
       skipFonts: true,
       style: {
         transform: "none",
@@ -668,7 +678,7 @@ export function WrappedModal({
       canvas.height = slideH * images.length + pad * (images.length + 1);
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Unable to create 2D canvas context");
-      ctx.fillStyle = "#070a14";
+      ctx.fillStyle = chartTokens().bgCanvas;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       images.forEach((img, idx) => {
         ctx.drawImage(img, pad, pad + idx * (slideH + pad), slideW, slideH);
@@ -702,7 +712,7 @@ export function WrappedModal({
   const compactHeader = (title: string) => (
     <div
       className="flex items-center justify-between gap-6 wrapped-pop"
-      style={{ animationDelay: "60ms" }}
+      style={{ animationDelay:"60ms" }}
     >
       <div className="flex items-center gap-4 min-w-0">
         {avatarSrc && !avatarFailed ? (
@@ -710,33 +720,25 @@ export function WrappedModal({
             src={avatarSrc}
             alt={displayName}
             onError={() => setAvatarFailed(true)}
-            className="w-14 h-14 rounded-full border-2 border-white/25 object-cover shrink-0 shadow-lg"
+            className="w-14 h-14 rounded-full border-2 border-[var(--border-strong)] object-cover shrink-0 shadow-lg"
           />
         ) : (
-          <div className="w-14 h-14 rounded-full border-2 border-white/25 bg-[#1f6feb]/30 text-[#79c0ff] flex items-center justify-center text-lg font-bold shrink-0">
+          <div className="w-14 h-14 rounded-full border-2 border-[var(--border-strong)] bg-[var(--accent-solid)]/30 text-[var(--accent)] flex items-center justify-center text-lg font-bold shrink-0">
             {getInitials(displayName)}
           </div>
         )}
         <div className="min-w-0">
-          <div className="text-xs uppercase tracking-[0.2em] text-[#79c0ff] font-semibold">
+          <div className="text-xs  tracking-[0.2em] text-[var(--accent)] font-semibold">
             {title}
           </div>
-          <div className="flex items-baseline gap-2.5 mt-0.5 min-w-0">
+          <div className="flex items-baseline gap-2 mt-0.5 min-w-0">
             <span className="text-2xl font-bold tracking-tight truncate">{displayName}</span>
-            <span className="text-base text-white/55 font-mono shrink-0">@{profile.login}</span>
+            <span className="text-base text-[var(--text-muted)] font-mono shrink-0">@{profile.login}</span>
           </div>
         </div>
       </div>
 
-      <div
-        className="text-4xl font-black tracking-tighter leading-none shrink-0 px-4 py-1.5 rounded-xl border border-white/15 bg-white/[0.04]"
-        style={{
-          background:
-            "linear-gradient(135deg, #79c0ff 0%, #d2a8ff 50%, #56d364 100%)",
-          WebkitBackgroundClip: "text",
-          WebkitTextFillColor: "transparent",
-        }}
-      >
+      <div className="text-4xl font-black tracking-tighter leading-none shrink-0 px-4 py-1 rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--accent)]">
         {year}
       </div>
     </div>
@@ -749,7 +751,7 @@ export function WrappedModal({
     : `github.com/${profile.login}`;
 
   const footer = (
-    <div className="flex items-center justify-between gap-4 text-xs text-white/45 font-mono">
+    <div className="flex items-center justify-between gap-4 text-xs text-[var(--text-muted)] font-mono">
       <span className="whitespace-nowrap shrink-0">{t("generatedWith")}</span>
       <span className="whitespace-nowrap shrink-0">{footerUrl}</span>
     </div>
@@ -764,7 +766,7 @@ export function WrappedModal({
         {/* Top bar controls (outside exported canvas) */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#d2a8ff]" />
+            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
             <h2 className="text-sm font-semibold">
               {providerLabel} {t("wrappedBtn")} {year}
             </h2>
@@ -775,14 +777,14 @@ export function WrappedModal({
             <button
               type="button"
               disabled={exporting}
-              onClick={() => goToSlide((((slideIndex + 3) % 4) as SlideIndex), "left")}
+              onClick={() => goToSlide((((slideIndex + 3) % 4) as SlideIndex),"left")}
               aria-label={t("previousSlide")}
-              className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-50 cursor-pointer"
+              className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-1.5 px-2">
+            <div className="flex items-center gap-1 px-2">
               {([0, 1, 2, 3] as SlideIndex[]).map((idx) => (
                 <button
                   key={idx}
@@ -790,10 +792,10 @@ export function WrappedModal({
                   disabled={exporting}
                   onClick={() => goToSlide(idx)}
                   aria-label={slideLabels[idx]}
-                  className={`h-2 rounded-full transition-all disabled:opacity-50 cursor-pointer ${
+                  className={`h-2 rounded-full transition-[width,background-color] disabled:opacity-50 cursor-pointer ${
                     slideIndex === idx
-                      ? "w-6 bg-[#58a6ff]"
-                      : "w-2 bg-[var(--border-default)] hover:bg-[var(--text-muted)]"
+                      ?"w-6 bg-[var(--accent)]"
+                      :"w-2 bg-[var(--border-default)] hover:bg-[var(--text-muted)]"
                   }`}
                 />
               ))}
@@ -808,7 +810,7 @@ export function WrappedModal({
               disabled={exporting}
               onClick={() => goToSlide((((slideIndex + 1) % 4) as SlideIndex), "right")}
               aria-label={t("nextSlide")}
-              className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-50 cursor-pointer"
+              className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-50 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -820,10 +822,10 @@ export function WrappedModal({
               type="button"
               onClick={() => setHidePrivate((v) => !v)}
               aria-pressed={hidePrivate}
-              className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border cursor-pointer ${
+              className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md border cursor-pointer ${
                 hidePrivate
-                  ? "border-[#8957e5]/70 bg-[#8957e5]/20 text-[#d2a8ff]"
-                  : "border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  ?"border-[var(--accent)]/60 bg-[var(--accent-quiet)] text-[var(--accent)]"
+                  : "border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
               }`}
             >
               {hidePrivate ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -834,7 +836,7 @@ export function WrappedModal({
               type="button"
               disabled={exporting}
               onClick={() => void handleExportPng()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-60 cursor-pointer whitespace-nowrap"
             >
               {exportMode === "single" ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -851,7 +853,7 @@ export function WrappedModal({
                 aria-haspopup="menu"
                 aria-expanded={exportMenuOpen}
                 onClick={() => setExportMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer whitespace-nowrap"
               >
                 {exportMode === "all" ? (
                   <>
@@ -869,7 +871,7 @@ export function WrappedModal({
               {exportMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-1.5 w-44 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl py-1 z-20"
+                  className="absolute right-0 mt-1 w-44 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl py-1 z-20"
                 >
                   <button
                     type="button"
@@ -877,7 +879,7 @@ export function WrappedModal({
                     onClick={() => void handleExportCollage()}
                     className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-[var(--bg-elevated)] cursor-pointer"
                   >
-                    <Layers className="w-3.5 h-3.5 text-[#d2a8ff] shrink-0" />
+                    <Layers className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                     <span>{t("exportCollage")}</span>
                   </button>
                   <button
@@ -886,7 +888,7 @@ export function WrappedModal({
                     onClick={() => void handleExportAllFolder()}
                     className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-[var(--bg-elevated)] cursor-pointer"
                   >
-                    <FolderDown className="w-3.5 h-3.5 text-[#79c0ff] shrink-0" />
+                    <FolderDown className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                     <span>{t("exportAllFolder")}</span>
                   </button>
                 </div>
@@ -897,7 +899,7 @@ export function WrappedModal({
               type="button"
               onClick={onClose}
               aria-label={t("close")}
-              className="p-1.5 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+              className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -905,40 +907,31 @@ export function WrappedModal({
         </div>
 
         {/* Responsive preview container scaling 1200x675 card */}
-        <div className="overflow-x-auto rounded-lg border border-white/10 bg-[#070a14] flex justify-center">
+        <div className="overflow-x-auto rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] flex justify-center">
           <div className="relative overflow-hidden" style={{ width: 960, height: 540 }}>
             <div
               ref={posterRef}
               data-testid="wrapped-poster-canvas"
               data-slide={SLIDE_SLUGS[slideIndex]}
-              className={`relative overflow-hidden flex flex-col justify-between text-white select-none ${
-                exporting ? "wrapped-exporting" : ""
+              className={`relative overflow-hidden flex flex-col justify-between text-[var(--text-primary)] select-none ${
+                exporting ?"wrapped-exporting" :""
               }`}
               style={{
                 width: 1200,
                 height: 675,
                 transform: "scale(0.8)",
                 transformOrigin: "top left",
-                background:
-                  "linear-gradient(135deg, #0b1020 0%, #0d1117 55%, #111827 100%)",
+                background: "var(--bg-canvas)",
                 padding: "44px 60px",
               }}
             >
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 wrapped-glow"
-                style={{
-                  background:
-                    "radial-gradient(circle at 12% 18%, rgba(56,139,253,0.35), transparent 44%), radial-gradient(circle at 86% 20%, rgba(163,113,247,0.32), transparent 42%), radial-gradient(circle at 70% 88%, rgba(46,160,67,0.28), transparent 46%)",
-                }}
-              />
-              <div
                 key={slideIndex}
                 className={`relative z-10 flex flex-col justify-between flex-1 min-h-0 ${
                   exporting
-                    ? ""
-                    : slideDir === "right"
-                      ? "wrapped-slide-in-right"
+                    ?""
+                    : slideDir ==="right"
+                      ?"wrapped-slide-in-right"
                       : "wrapped-slide-in-left"
                 }`}
               >
@@ -947,7 +940,7 @@ export function WrappedModal({
                   {/* Top Header */}
                   <div
                     className="flex items-center justify-between gap-6 wrapped-pop"
-                    style={{ animationDelay: "60ms" }}
+                    style={{ animationDelay:"60ms" }}
                   >
                     <div className="flex items-center gap-6 min-w-0">
                       {avatarSrc && !avatarFailed ? (
@@ -955,36 +948,28 @@ export function WrappedModal({
                           src={avatarSrc}
                           alt={displayName}
                           onError={() => setAvatarFailed(true)}
-                          className="w-24 h-24 rounded-full border-2 border-white/25 object-cover shrink-0 shadow-xl"
+                          className="w-24 h-24 rounded-full border-2 border-[var(--border-strong)] object-cover shrink-0 shadow-xl"
                         />
                       ) : (
-                        <div className="w-24 h-24 rounded-full border-2 border-white/25 bg-[#1f6feb]/30 text-[#79c0ff] flex items-center justify-center text-3xl font-bold shrink-0">
+                        <div className="w-24 h-24 rounded-full border-2 border-[var(--border-strong)] bg-[var(--accent-solid)]/30 text-[var(--accent)] flex items-center justify-center text-3xl font-bold shrink-0">
                           {getInitials(displayName)}
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="text-sm uppercase tracking-[0.22em] text-[#79c0ff] font-semibold">
+                        <div className="text-sm  tracking-[0.22em] text-[var(--accent)] font-semibold">
                           {providerLabel.toUpperCase()} {t("wrappedSubtitle")}
                         </div>
                         <div className="text-4xl font-bold tracking-tight truncate mt-1">
                           {displayName}
                         </div>
-                        <div className="text-xl text-white/60 font-mono mt-0.5">
+                        <div className="text-xl text-[var(--text-secondary)] font-mono mt-0.5">
                           @{profile.login}
                         </div>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <div
-                        className="text-7xl font-black tracking-tighter leading-none"
-                        style={{
-                          background:
-                            "linear-gradient(135deg, #79c0ff 0%, #d2a8ff 50%, #56d364 100%)",
-                          WebkitBackgroundClip: "text",
-                          WebkitTextFillColor: "transparent",
-                        }}
-                      >
+                      <div className="text-7xl font-black tracking-tighter leading-none text-[var(--accent)]">
                         {year}
                       </div>
                     </div>
@@ -993,21 +978,21 @@ export function WrappedModal({
                   {/* Center Metrics */}
                   <div className="grid grid-cols-3 gap-6">
                     <div
-                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
-                      style={{ animationDelay: "120ms" }}
+                      className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
+                      style={{ animationDelay:"120ms" }}
                     >
-                      <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                      <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                         {t("totalContributions")}
                       </div>
                       <div
-                        className="font-bold font-mono mt-2 text-[#56d364] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
-                        style={{ fontSize: "44px" }}
+                        className="font-bold font-mono mt-2 text-[var(--stat-add)] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
+                        style={{ fontSize:"44px" }}
                       >
-                        {formatCount(animTotalContributions)}
+                        <span ref={animTotalContributions.ref}>{animTotalContributions.initialText}</span>
                       </div>
                       {top3Repos[0] && (
                         <div
-                          className="text-sm text-white/65 mt-1 truncate font-mono"
+                          className="text-sm text-[var(--text-secondary)] mt-1 truncate font-mono"
                           title={`${top3Repos[0].displayName} · ${top3Repos[0].metric}`}
                         >
                           {top3Repos[0].displayName} · {top3Repos[0].metric}
@@ -1016,39 +1001,43 @@ export function WrappedModal({
                     </div>
 
                     <div
-                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
-                      style={{ animationDelay: "180ms" }}
+                      className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
+                      style={{ animationDelay:"180ms" }}
                     >
-                      <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                      <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                         {t("peakDayLabel")}
                       </div>
                       <div
-                        className="font-bold font-mono mt-2 text-[#79c0ff] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
-                        style={{ fontSize: "44px" }}
+                        className="font-bold font-mono mt-2 text-[var(--accent)] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
+                        style={{ fontSize:"44px" }}
                       >
-                        {peakDay ? formatCount(animPeakCommits) : "0"}
+                        {peakDay ? (
+                          <span ref={animPeakCommits.ref}>{animPeakCommits.initialText}</span>
+                        ) : (
+                          "0"
+                        )}
                       </div>
-                      <div className="text-sm text-white/65 mt-1 truncate">
-                        {peakDay ? formatPeakDate(peakDay.date, locale) : "—"}
+                      <div className="text-sm text-[var(--text-secondary)] mt-1 truncate">
+                        {peakDay ? formatPeakDate(peakDay.date, locale) :"—"}
                       </div>
                     </div>
 
                     <div
-                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
-                      style={{ animationDelay: "240ms" }}
+                      className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
+                      style={{ animationDelay:"240ms" }}
                     >
-                      <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                      <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                         {t("longestStreakLabel")}
                       </div>
                       <div
-                        className="font-bold font-mono mt-2 text-[#d2a8ff] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
-                        style={{ fontSize: "44px" }}
+                        className="font-bold font-mono mt-2 text-[var(--accent)] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
+                        style={{ fontSize:"44px" }}
                       >
-                        {animLongestStreak}d
+                        <span ref={animLongestStreak.ref}>{animLongestStreak.initialText}</span>
                       </div>
                       {yearStats.longestStreakPeriod && (
                         <div
-                          className="text-sm text-white/65 mt-1 truncate"
+                          className="text-sm text-[var(--text-secondary)] mt-1 truncate"
                           title={yearStats.longestStreakPeriod}
                         >
                           {yearStats.longestStreakPeriod}
@@ -1060,52 +1049,52 @@ export function WrappedModal({
                   {/* Compact 4-Column Mini Stats Strip */}
                   <div className="grid grid-cols-4 gap-4" data-testid="wrapped-mini-stats">
                     <div
-                      className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 wrapped-pop"
-                      style={{ animationDelay: "200ms" }}
+                      className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-3 wrapped-pop"
+                      style={{ animationDelay:"200ms" }}
                     >
-                      <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                      <div className="text-2xs  tracking-[0.16em] text-[var(--text-muted)]">
                         {t("activeDaysLabel")}
                       </div>
-                      <div className="text-xl font-bold font-mono mt-1 text-white">
+                      <div className="text-xl font-bold font-mono mt-1 text-[var(--text-primary)]">
                         {yearStats.activeDays}{" "}
-                        <span className="text-sm font-normal text-white/50">
+                        <span className="text-sm font-normal text-[var(--text-muted)]">
                           / {yearStats.daysInYear}
                         </span>
                       </div>
                     </div>
 
                     <div
-                      className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 wrapped-pop"
-                      style={{ animationDelay: "240ms" }}
+                      className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-3 wrapped-pop"
+                      style={{ animationDelay:"240ms" }}
                     >
-                      <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                      <div className="text-2xs  tracking-[0.16em] text-[var(--text-muted)]">
                         {t("bestMonthLabel")}
                       </div>
-                      <div className="text-xl font-bold font-mono mt-1 text-[#79c0ff] truncate">
+                      <div className="text-xl font-bold font-mono mt-1 text-[var(--accent)] truncate">
                         {yearStats.bestMonthLabel}
                       </div>
                     </div>
 
                     <div
-                      className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 wrapped-pop"
-                      style={{ animationDelay: "280ms" }}
+                      className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-3 wrapped-pop"
+                      style={{ animationDelay:"280ms" }}
                     >
-                      <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                      <div className="text-2xs  tracking-[0.16em] text-[var(--text-muted)]">
                         {t("favoriteWeekdayLabel")}
                       </div>
-                      <div className="text-xl font-bold font-mono mt-1 text-[#d2a8ff]">
+                      <div className="text-xl font-bold font-mono mt-1 text-[var(--accent)]">
                         {yearStats.favoriteWeekday}
                       </div>
                     </div>
 
                     <div
-                      className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 wrapped-pop"
-                      style={{ animationDelay: "320ms" }}
+                      className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-3 wrapped-pop"
+                      style={{ animationDelay:"320ms" }}
                     >
-                      <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                      <div className="text-2xs  tracking-[0.16em] text-[var(--text-muted)]">
                         {t("avgActiveDayLabel")}
                       </div>
-                      <div className="text-xl font-bold font-mono mt-1 text-[#56d364]">
+                      <div className="text-xl font-bold font-mono mt-1 text-[var(--stat-add)]">
                         {formatCount(yearStats.avgActiveDay)}
                       </div>
                     </div>
@@ -1114,17 +1103,17 @@ export function WrappedModal({
                   {/* Bottom: Top 3 Languages & Top 3 Repos */}
                   <div className="grid grid-cols-2 gap-8">
                     <div
-                      className="rounded-2xl border border-white/15 bg-white/[0.04] p-6 space-y-4 wrapped-pop"
-                      style={{ animationDelay: "280ms" }}
+                      className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-6 space-y-4 wrapped-pop"
+                      style={{ animationDelay:"280ms" }}
                     >
-                      <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                      <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                         {t("topLanguagesLabel")}
                       </div>
                       {top3Languages.length === 0 ? (
-                        <div className="text-sm text-white/50">{t("noLanguages")}</div>
+                        <div className="text-sm text-[var(--text-muted)]">{t("noLanguages")}</div>
                       ) : (
                         <>
-                          <div className="h-4 w-full rounded-full overflow-hidden flex bg-white/10">
+                          <div className="h-4 w-full rounded-full overflow-hidden flex bg-[var(--border-default)]">
                             {top3Languages.map((l, i) => (
                               <div
                                 key={l.language}
@@ -1145,7 +1134,7 @@ export function WrappedModal({
                                   style={{ backgroundColor: l.color }}
                                 />
                                 <span className="font-semibold">{l.language}</span>
-                                <span className="text-white/60 font-mono text-sm">
+                                <span className="text-[var(--text-secondary)] font-mono text-sm">
                                   {l.percentage}%
                                 </span>
                               </div>
@@ -1156,35 +1145,35 @@ export function WrappedModal({
                     </div>
 
                     <div
-                      className="rounded-2xl border border-white/15 bg-white/[0.04] p-6 space-y-3 wrapped-pop"
-                      style={{ animationDelay: "320ms" }}
+                      className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-6 space-y-3 wrapped-pop"
+                      style={{ animationDelay:"320ms" }}
                     >
-                      <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                      <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                         {t("topReposYear")}
                       </div>
                       {top3Repos.length === 0 ? (
-                        <div className="text-sm text-white/50">{t("noReposFound")}</div>
+                        <div className="text-sm text-[var(--text-muted)]">{t("noReposFound")}</div>
                       ) : (
-                        <div className="space-y-2.5">
+                        <div className="space-y-2">
                           {top3Repos.map((r, i) => (
                             <div
                               key={r.key}
                               className="flex items-center justify-between gap-3 text-base"
                             >
-                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                <span className="text-white/40 font-mono text-sm shrink-0 whitespace-nowrap">
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <span className="text-[var(--text-muted)] font-mono text-sm shrink-0 whitespace-nowrap">
                                   #{i + 1}
                                 </span>
                                 <span className="font-mono font-medium min-w-0 truncate">
                                   {r.displayName}
                                 </span>
                                 {r.isPrivate && (
-                                  <Lock className="w-3.5 h-3.5 text-white/50 shrink-0" />
+                                  <Lock className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
                                 )}
                               </div>
                               <span
                                 className={`inline-flex items-center gap-1 font-mono text-sm shrink-0 whitespace-nowrap ${
-                                  r.isStars ? "text-[#e3b341]" : "text-[#56d364]"
+                                  r.isStars ?"text-[var(--stat-warn)]" :"text-[var(--stat-add)]"
                                 }`}
                               >
                                 {r.isStars ? (
@@ -1209,21 +1198,20 @@ export function WrappedModal({
 
                   {/* Full-year 365-day contribution heatmap */}
                   <div
-                    className="rounded-2xl border border-white/15 bg-white/[0.04] p-5 space-y-3 wrapped-pop"
-                    style={{ animationDelay: "120ms" }}
+                    className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-5 space-y-3 wrapped-pop"
+                    style={{ animationDelay:"120ms" }}
                   >
-                    <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-white/60">
+                    <div className="flex items-center justify-between text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                       <span>
                         {yearStats.activeDays} / {yearStats.daysInYear} {t("activeDaysLabel")}
                       </span>
-                      <div className="flex items-center gap-1.5 text-[10px] normal-case tracking-normal text-white/50">
+                      <div className="flex items-center gap-1 text-2xs normal-case tracking-normal text-[var(--text-muted)]">
                         <span>{t("heatmapLess")}</span>
-                        {[
-                          "rgba(255,255,255,0.06)",
-                          "#0e4429",
-                          "#006d32",
-                          "#26a641",
-                          "#39d353",
+                        {["var(--heat-0)",
+                          "var(--heat-1)",
+                          "var(--heat-2)",
+                          "var(--heat-3)",
+                          "var(--heat-4)",
                         ].map((color) => (
                           <span
                             key={color}
@@ -1263,12 +1251,12 @@ export function WrappedModal({
 
                   {/* 12-month bar chart */}
                   <div
-                    className="rounded-2xl border border-white/15 bg-white/[0.04] p-5 space-y-3 wrapped-pop"
-                    style={{ animationDelay: "180ms" }}
+                    className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-5 space-y-3 wrapped-pop"
+                    style={{ animationDelay:"180ms" }}
                   >
-                    <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-white/60">
+                    <div className="flex items-center justify-between text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                       <span>{t("monthlyActivity")}</span>
-                      <span className="font-mono text-[#79c0ff] normal-case tracking-normal text-sm">
+                      <span className="font-mono text-[var(--accent)] normal-case tracking-normal text-sm">
                         {yearStats.bestMonthLabel}
                       </span>
                     </div>
@@ -1285,11 +1273,11 @@ export function WrappedModal({
                         return (
                           <div
                             key={m.idx}
-                            className="flex flex-col items-center justify-end h-full gap-1.5"
+                            className="flex flex-col items-center justify-end h-full gap-1"
                           >
                             <span
                               className={`text-xs font-mono leading-none ${
-                                m.isPeak ? "text-[#56d364] font-bold" : "text-white/65"
+                                m.isPeak ?"text-[var(--stat-add)] font-bold" :"text-[var(--text-secondary)]"
                               }`}
                             >
                               {formatCount(m.commits)}
@@ -1300,15 +1288,13 @@ export function WrappedModal({
                                 style={{
                                   height: `${heightPct}%`,
                                   animationDelay: `${200 + i * 28}ms`,
-                                  background: m.isPeak
-                                    ? "linear-gradient(180deg, #56d364 0%, #2ea043 100%)"
-                                    : "linear-gradient(180deg, rgba(121,192,255,0.85) 0%, rgba(31,111,235,0.45) 100%)",
+                                  background: m.isPeak ? "var(--stat-add)" : "var(--accent)",
                                 }}
                               />
                             </div>
                             <span
-                              className={`text-xs uppercase tracking-wide ${
-                                m.isPeak ? "text-white font-semibold" : "text-white/55"
+                              className={`text-xs  tracking-wide ${
+                                m.isPeak ?"text-[var(--text-primary)] font-semibold" :"text-[var(--text-muted)]"
                               }`}
                             >
                               {m.label}
@@ -1322,23 +1308,23 @@ export function WrappedModal({
                   {/* Compact footer pills */}
                   <div
                     className="flex items-center gap-4 wrapped-pop"
-                    style={{ animationDelay: "260ms" }}
+                    style={{ animationDelay:"260ms" }}
                   >
-                    <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 py-1.5 text-sm">
-                      <span className="text-white/55">{t("weekendShareLabel")}:</span>
-                      <span className="font-mono font-bold text-[#d2a8ff]">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-1 text-sm">
+                      <span className="text-[var(--text-muted)]">{t("weekendShareLabel")}:</span>
+                      <span className="font-mono font-bold text-[var(--accent)]">
                         {yearStats.weekendPct}%
                       </span>
                     </div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 py-1.5 text-sm">
-                      <span className="text-white/55">{t("longestBreakLabel")}:</span>
-                      <span className="font-mono font-bold text-[#79c0ff]">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-1 text-sm">
+                      <span className="text-[var(--text-muted)]">{t("longestBreakLabel")}:</span>
+                      <span className="font-mono font-bold text-[var(--accent)]">
                         {yearStats.longestBreak}d
                       </span>
                     </div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 py-1.5 text-sm">
-                      <span className="text-white/55">{t("avgActiveDayLabel")}:</span>
-                      <span className="font-mono font-bold text-[#56d364]">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] px-4 py-1 text-sm">
+                      <span className="text-[var(--text-muted)]">{t("avgActiveDayLabel")}:</span>
+                      <span className="font-mono font-bold text-[var(--stat-add)]">
                         {formatCount(yearStats.avgActiveDay)}
                       </span>
                     </div>
@@ -1353,22 +1339,22 @@ export function WrappedModal({
                   <div className="grid grid-cols-5 gap-6 flex-1 min-h-0 my-5">
                     {/* Left 60% (3/5): Top 10 Repositories */}
                     <div
-                      className="col-span-3 rounded-2xl border border-white/15 bg-white/[0.04] p-6 flex flex-col justify-between min-h-0 wrapped-pop"
-                      style={{ animationDelay: "120ms" }}
+                      className="col-span-3 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-6 flex flex-col justify-between min-h-0 wrapped-pop"
+                      style={{ animationDelay:"120ms" }}
                     >
-                      <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-white/60 mb-3">
+                      <div className="flex items-center justify-between text-xs  tracking-[0.18em] text-[var(--text-secondary)] mb-3">
                         <span>{t("topReposYear")}</span>
-                        <span className="font-mono normal-case tracking-normal text-white/45">
+                        <span className="font-mono normal-case tracking-normal text-[var(--text-muted)]">
                           {t("shareOfYear")}
                         </span>
                       </div>
 
                       {top10Repos.length === 0 ? (
-                        <div className="flex-1 flex items-center justify-center text-sm text-white/50">
+                        <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-muted)]">
                           {t("noReposFound")}
                         </div>
                       ) : (
-                        <div className="space-y-2.5 flex-1 flex flex-col justify-center">
+                        <div className="space-y-2 flex-1 flex flex-col justify-center">
                           {top10Repos.map((r, i) => {
                             const maxShare = Math.max(1, top10Repos[0]?.sharePct ?? 1);
                             const barWidth = Math.max(4, Math.round((r.sharePct / maxShare) * 100));
@@ -1376,20 +1362,20 @@ export function WrappedModal({
                               <div key={r.key} className="space-y-1">
                                 <div className="flex items-center justify-between gap-3 text-sm">
                                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                                    <span className="text-white/40 font-mono text-xs w-6 shrink-0 whitespace-nowrap">
+                                    <span className="text-[var(--text-muted)] font-mono text-xs w-6 shrink-0 whitespace-nowrap">
                                       #{i + 1}
                                     </span>
                                     <span className="font-mono font-medium min-w-0 truncate">
                                       {r.displayName}
                                     </span>
                                     {r.isPrivate && (
-                                      <Lock className="w-3.5 h-3.5 text-white/50 shrink-0" />
+                                      <Lock className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
                                     )}
                                   </div>
                                   <div className="flex items-center gap-3 font-mono text-xs shrink-0 whitespace-nowrap">
                                     <span
                                       className={`inline-flex items-center gap-1 font-semibold shrink-0 whitespace-nowrap ${
-                                        r.isStars ? "text-[#e3b341]" : "text-[#56d364]"
+                                        r.isStars ?"text-[var(--stat-warn)]" :"text-[var(--stat-add)]"
                                       }`}
                                     >
                                       {r.isStars ? (
@@ -1399,20 +1385,18 @@ export function WrappedModal({
                                       )}
                                       {r.metric}
                                     </span>
-                                    <span className="text-white/50 w-11 text-right shrink-0 whitespace-nowrap">
+                                    <span className="text-[var(--text-muted)] w-11 text-right shrink-0 whitespace-nowrap">
                                       {r.sharePct}%
                                     </span>
                                   </div>
                                 </div>
-                                <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                                <div className="h-1.5 w-full rounded-full bg-[var(--border-default)] overflow-hidden">
                                   <div
                                     className="h-full rounded-full wrapped-grow-x"
                                     style={{
                                       width: `${barWidth}%`,
                                       animationDelay: `${180 + i * 35}ms`,
-                                      background: r.isStars
-                                        ? "linear-gradient(90deg, #d29922 0%, #e3b341 100%)"
-                                        : "linear-gradient(90deg, #1f6feb 0%, #56d364 100%)",
+                                      background: r.isStars ? "var(--stat-warn)" : "var(--stat-add)",
                                     }}
                                   />
                                 </div>
@@ -1425,19 +1409,19 @@ export function WrappedModal({
 
                     {/* Right 40% (2/5): Top 6 Languages */}
                     <div
-                      className="col-span-2 rounded-2xl border border-white/15 bg-white/[0.04] p-6 flex flex-col justify-between wrapped-pop"
-                      style={{ animationDelay: "200ms" }}
+                      className="col-span-2 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-6 flex flex-col justify-between wrapped-pop"
+                      style={{ animationDelay:"200ms" }}
                     >
                       <div className="space-y-5">
-                        <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                        <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                           {t("topLanguagesLabel")}
                         </div>
 
                         {top6Languages.length === 0 ? (
-                          <div className="text-sm text-white/50">{t("noLanguages")}</div>
+                          <div className="text-sm text-[var(--text-muted)]">{t("noLanguages")}</div>
                         ) : (
                           <>
-                            <div className="h-5 w-full rounded-full overflow-hidden flex bg-white/10">
+                            <div className="h-5 w-full rounded-full overflow-hidden flex bg-[var(--border-default)]">
                               {top6Languages.map((l, i) => (
                                 <div
                                   key={l.language}
@@ -1466,7 +1450,7 @@ export function WrappedModal({
                                       {l.language}
                                     </span>
                                   </div>
-                                  <span className="font-mono text-base text-white/75 shrink-0">
+                                  <span className="font-mono text-base text-[var(--text-primary)] shrink-0">
                                     {l.percentage}%
                                   </span>
                                 </div>
@@ -1476,9 +1460,9 @@ export function WrappedModal({
                         )}
                       </div>
 
-                      <div className="pt-4 border-t border-white/10 flex items-center justify-between text-xs text-white/50 font-mono">
+                      <div className="pt-4 border-t border-[var(--border-default)] flex items-center justify-between text-xs text-[var(--text-muted)] font-mono">
                         <span>{t("totalContributions")}</span>
-                        <span className="text-[#56d364] font-semibold">
+                        <span className="text-[var(--stat-add)] font-semibold">
                           {formatCount(totalContributions)}
                         </span>
                       </div>
@@ -1495,16 +1479,16 @@ export function WrappedModal({
                     {/* Big Comparison Card when prevYearTotal != null */}
                     {comparison && prevYearTotal != null && (
                       <div
-                        className="rounded-2xl border border-white/15 bg-white/[0.05] px-8 py-6 flex items-center justify-between gap-6 wrapped-pop"
-                        style={{ animationDelay: "120ms" }}
+                        className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] px-8 py-6 flex items-center justify-between gap-6 wrapped-pop"
+                        style={{ animationDelay:"120ms" }}
                       >
                         <div className="flex items-baseline gap-5">
-                          <span className="text-6xl font-black font-mono text-white whitespace-nowrap">
-                            {formatCount(animTotalContributions)}
+                          <span className="text-6xl font-black font-mono text-[var(--text-primary)] whitespace-nowrap">
+                            <span ref={animTotalContributions.ref}>{animTotalContributions.initialText}</span>
                           </span>
-                          <span className="text-xl text-white/45 font-medium">
+                          <span className="text-xl text-[var(--text-muted)] font-medium">
                             {t("vsPrevYear")} {prevYear ?? year - 1}:{" "}
-                            <span className="font-mono text-white/75">
+                            <span className="font-mono text-[var(--text-primary)]">
                               {formatCount(prevYearTotal)}
                             </span>
                           </span>
@@ -1513,8 +1497,8 @@ export function WrappedModal({
                         <div
                           className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-2xl font-bold font-mono border whitespace-nowrap shrink-0 ${
                             comparison.isPositive
-                              ? "border-[#56d364]/40 bg-[#2ea043]/20 text-[#56d364]"
-                              : "border-[#f85149]/40 bg-[#f85149]/20 text-[#f85149]"
+                              ? "border-[var(--stat-add)]/40 bg-[var(--accent-solid-hover)]/20 text-[var(--stat-add)]"
+                              : "border-[var(--stat-del)]/40 bg-[var(--stat-del)]/20 text-[var(--stat-del)]"
                           }`}
                         >
                           {comparison.isPositive ? (
@@ -1522,8 +1506,8 @@ export function WrappedModal({
                           ) : (
                             <TrendingDown className="w-6 h-6" />
                           )}
-                          {comparison.isPositive ? "+" : ""}
-                          {animComparisonPct}%
+                          {comparison.isPositive ?"+" :""}
+                          <span ref={animComparisonPct.ref}>{animComparisonPct.initialText}</span>
                         </div>
                       </div>
                     )}
@@ -1532,18 +1516,18 @@ export function WrappedModal({
                     <div className="grid grid-cols-2 gap-5">
                       {/* Consistency */}
                       <div
-                        className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2 wrapped-pop"
-                        style={{ animationDelay: "180ms" }}
+                        className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-7 space-y-2 wrapped-pop"
+                        style={{ animationDelay:"180ms" }}
                       >
-                        <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                        <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                           {t("consistencyLabel")}
                         </div>
-                        <div className="text-5xl font-black font-mono text-[#56d364] whitespace-nowrap">
+                        <div className="text-5xl font-black font-mono text-[var(--stat-add)] whitespace-nowrap">
                           {yearStats.consistencyPct}%
                         </div>
-                        <div className="text-base text-white/65 font-mono">
+                        <div className="text-base text-[var(--text-secondary)] font-mono">
                           {yearStats.activeDays} / {yearStats.daysInYear}{" "}
-                          <span className="font-sans text-white/50">
+                          <span className="font-sans text-[var(--text-muted)]">
                             {t("activeDaysLabel")}
                           </span>
                         </div>
@@ -1551,36 +1535,36 @@ export function WrappedModal({
 
                       {/* Weekday vs Weekend split */}
                       <div
-                        className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 flex flex-col justify-between gap-4 wrapped-pop"
-                        style={{ animationDelay: "220ms" }}
+                        className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-7 flex flex-col justify-between gap-4 wrapped-pop"
+                        style={{ animationDelay:"220ms" }}
                       >
-                        <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                        <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                           {t("weekdaysShareLabel")} / {t("weekendShareLabel")}
                         </div>
                         <div className="space-y-3">
-                          <div className="h-5 w-full rounded-full overflow-hidden flex bg-white/10">
+                          <div className="h-5 w-full rounded-full overflow-hidden flex bg-[var(--border-default)]">
                             <div
                               className="h-full wrapped-grow-x"
                               style={{
                                 width: `${yearStats.weekdayPct}%`,
-                                animationDelay: "260ms",
-                                background: "linear-gradient(90deg, #1f6feb 0%, #79c0ff 100%)",
+                                animationDelay:"260ms",
+                                background: "var(--accent)",
                               }}
                             />
                             <div
                               className="h-full wrapped-grow-x"
                               style={{
                                 width: `${yearStats.weekendPct}%`,
-                                animationDelay: "320ms",
-                                background: "linear-gradient(90deg, #8957e5 0%, #d2a8ff 100%)",
+                                animationDelay:"320ms",
+                                background: "var(--stat-warn)",
                               }}
                             />
                           </div>
                           <div className="flex items-center justify-between text-base font-mono">
-                            <span className="text-[#79c0ff] font-semibold">
+                            <span className="text-[var(--accent)] font-semibold">
                               {t("weekdaysShareLabel")} {yearStats.weekdayPct}%
                             </span>
-                            <span className="text-[#d2a8ff] font-semibold">
+                            <span className="text-[var(--stat-warn)] font-semibold">
                               {t("weekendShareLabel")} {yearStats.weekendPct}%
                             </span>
                           </div>
@@ -1589,40 +1573,40 @@ export function WrappedModal({
 
                       {/* Longest streak vs Longest break */}
                       <div
-                        className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2 wrapped-pop"
-                        style={{ animationDelay: "260ms" }}
+                        className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-7 space-y-2 wrapped-pop"
+                        style={{ animationDelay:"260ms" }}
                       >
-                        <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                        <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                           {t("longestStreakLabel")} / {t("longestBreakLabel")}
                         </div>
                         <div className="flex items-baseline gap-4 whitespace-nowrap">
-                          <span className="text-5xl font-black font-mono text-[#d2a8ff]">
+                          <span className="text-5xl font-black font-mono text-[var(--stat-add)]">
                             {longestStreak}d
                           </span>
-                          <span className="text-2xl text-white/35">vs</span>
-                          <span className="text-5xl font-black font-mono text-[#79c0ff]">
+                          <span className="text-2xl text-[var(--text-muted)]">vs</span>
+                          <span className="text-5xl font-black font-mono text-[var(--text-secondary)]">
                             {yearStats.longestBreak}d
                           </span>
                         </div>
-                        <div className="text-sm text-white/50">
+                        <div className="text-sm text-[var(--text-muted)]">
                           {t("longestStreakLabel")} · {t("longestBreakLabel")}
                         </div>
                       </div>
 
                       {/* Peak day & Favorite weekday */}
                       <div
-                        className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2 wrapped-pop"
-                        style={{ animationDelay: "300ms" }}
+                        className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-7 space-y-2 wrapped-pop"
+                        style={{ animationDelay:"300ms" }}
                       >
-                        <div className="text-xs uppercase tracking-[0.18em] text-white/60">
+                        <div className="text-xs  tracking-[0.18em] text-[var(--text-secondary)]">
                           {t("peakDayLabel")} · {t("favoriteWeekdayLabel")}
                         </div>
-                        <div className="text-4xl font-black font-mono text-[#79c0ff]">
-                          {peakDay ? formatPeakDate(peakDay.date, locale) : "—"}
+                        <div className="text-4xl font-black font-mono text-[var(--accent)]">
+                          {peakDay ? formatPeakDate(peakDay.date, locale) :"—"}
                         </div>
-                        <div className="text-base text-white/70 font-mono">
-                          ({peakDay ? formatCount(peakDay.commits) : "0"}) ·{" "}
-                          <span className="text-[#d2a8ff] font-semibold">
+                        <div className="text-base text-[var(--text-secondary)] font-mono">
+                          ({peakDay ? formatCount(peakDay.commits) :"0"}) ·{" "}
+                          <span className="text-[var(--accent)] font-semibold">
                             {yearStats.favoriteWeekday}
                           </span>
                         </div>

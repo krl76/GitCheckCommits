@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { X, Plus, Trash2, RotateCcw } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { api } from "../../api/client";
 import type { NoiseRule } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
@@ -11,7 +12,15 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
   const t = useT();
   const [rules, setRules] = useState<NoiseRule[]>([]);
   const [newPattern, setNewPattern] = useState("");
-  const { dashboard, hideNoiseOnlyCommits, setHideNoiseOnlyCommits, refreshDashboard, setToast } = useAppStore();
+  const { dashboard, hideNoiseOnlyCommits, setHideNoiseOnlyCommits, refreshDashboard, setToast } = useAppStore(
+    useShallow((s) => ({
+      dashboard: s.dashboard,
+      hideNoiseOnlyCommits: s.hideNoiseOnlyCommits,
+      setHideNoiseOnlyCommits: s.setHideNoiseOnlyCommits,
+      refreshDashboard: s.refreshDashboard,
+      setToast: s.setToast,
+    }))
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +92,7 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
 
         <div className="p-4 space-y-4 overflow-y-auto text-xs">
           {dashboard && (
-            <div className="p-2.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-muted)]">
+            <div className="p-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-muted)]">
               {t("currentWindowImpact")} <b>{formatCount(dashboard.noiseImpact.excludedFiles)}</b> {t("fileChangesExcluded")} (
               <span className="text-[var(--stat-add)]">+{formatCount(dashboard.noiseImpact.excludedAdditions)}</span> /{" "}
               <span className="text-[var(--stat-del)]">-{formatCount(dashboard.noiseImpact.excludedDeletions)}</span>)
@@ -95,7 +104,7 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
               type="checkbox"
               checked={hideNoiseOnlyCommits}
               onChange={(e) => setHideNoiseOnlyCommits(e.target.checked)}
-              className="accent-[#1f6feb]"
+              className="accent-[var(--accent-solid)]"
             />
             <span>{t("hideNoiseOnlyCommits")}</span>
           </label>
@@ -104,18 +113,18 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
             <input
               value={newPattern}
               onChange={(e) => setNewPattern(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addPattern()}
+              onKeyDown={(e) => e.key ==="Enter" && addPattern()}
               placeholder={t("addGlobPatternPlaceholder")}
-              className="flex-1 px-2.5 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono"
+              className="flex-1 px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono"
             />
-            <button onClick={addPattern} className="px-3 py-1.5 rounded bg-[#238636] text-white flex items-center gap-1">
+            <button onClick={addPattern} className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] flex items-center gap-1">
               <Plus className="w-3.5 h-3.5" /> {t("add")}
             </button>
           </div>
 
           <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded">
             {rules.map((r, idx) => (
-              <div key={`${r.pattern}-${idx}`} className="px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <div key={`${r.pattern}-${idx}`} className="px-2 py-1 flex items-center justify-between gap-2">
                 <label className="flex items-center gap-2 cursor-pointer min-w-0">
                   <input
                     type="checkbox"
@@ -124,15 +133,15 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
                       const next = rules.map((item, i) => (i === idx ? { ...item, enabled: !item.enabled } : item));
                       void saveAndApply(next);
                     }}
-                    className="accent-[#1f6feb]"
+                    className="accent-[var(--accent-solid)]"
                   />
                   <span className="font-mono truncate">{r.pattern}</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)]">{r.category}</span>
+                  <span className="text-2xs px-1 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)]">{r.category}</span>
                 </label>
                 {!r.isPreset && (
                   <button
                     onClick={() => void saveAndApply(rules.filter((_, i) => i !== idx))}
-                    className="text-[#f85149] p-1"
+                    className="text-[var(--stat-del)] p-1"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

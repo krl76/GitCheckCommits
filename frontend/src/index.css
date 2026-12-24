@@ -1,54 +1,147 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens.
+ *
+ * COLOURS are owned by src/utils/themes.ts (applyThemeToDocument writes every
+ * token as an inline custom property on <html>). The :root block below is the
+ * first-paint fallback only, and themes.contrast.test.ts fails if it drifts
+ * from THEME_PRESETS["dark"]. Never add a colour literal anywhere else.
+ *
+ * GEOMETRY, TYPE and MOTION live here and are not themeable.
+ */
+@theme {
+  /* panels use 10px; inner elements step down by the padding they sit in */
+  --radius-lg: 10px;
+  /* 11px — metadata only, never body copy */
+  --text-2xs: 0.6875rem;
+  /* the only easing curve used for UI transitions */
+  --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
+  /*
+   * Tailwind's defaults (150ms / ease-in-out) applied to every transition-*
+   * utility in the app — 183 elements on one curve. Retune them globally
+   * instead of touching each call site.
+   */
+  --default-transition-duration: 140ms;
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 :root {
-  --bg-canvas: #0d1117;
-  --bg-surface: #161b22;
-  --bg-elevated: #21262d;
-  --border-default: #30363d;
-  --text-primary: #e6edf3;
-  --text-muted: #8b949e;
-  --accent-bar: #1f6feb;
-  --accent-bar-hover: #388bfd;
-  --stat-add: #3fb950;
-  --stat-del: #f85149;
-  --scrollbar-track: #0d1117;
-  --scrollbar-thumb: #30363d;
-  --scrollbar-thumb-hover: #484f58;
   color-scheme: dark;
+
+  /* surfaces */
+  --bg-canvas: #0c0d0e;
+  --bg-surface: #141618;
+  --bg-elevated: #1a1d20;
+
+  /* borders: default = decorative hairline, control = control boundary (>=3:1) */
+  --border-default: #24282c;
+  --border-strong: #4f5358;
+  --border-control: #5d636b;
+
+  /* text */
+  --text-primary: #e6edf3;
+  --text-secondary: #b9c1c9;
+  --text-muted: #8b949e;
+
+  /* accent: --accent for text/links/focus, --accent-solid for fills */
+  --accent: #5ad4e0;
+  --accent-solid: #12626e;
+  --accent-solid-hover: #17798a;
+  --accent-fg: #ffffff;
+
+  /* data semantics */
+  --stat-add: #4fc97f;
+  --stat-del: #f87171;
+  --stat-warn: #E0B04A;
+
+  /* provider marks */
+  --provider-github: #9BA7B2;
+  --provider-gitlab: #E0B04A;
+
+  /* derived, never written from JS */
+  --accent-quiet: color-mix(in oklab, var(--accent) 14%, transparent);
+  --heat-0: var(--bg-elevated);
+  --heat-1: color-mix(in oklab, var(--accent) 18%, var(--bg-elevated));
+  --heat-2: color-mix(in oklab, var(--accent) 38%, var(--bg-elevated));
+  --heat-3: color-mix(in oklab, var(--accent) 60%, var(--bg-elevated));
+  --heat-4: color-mix(in oklab, var(--accent) 88%, var(--bg-elevated));
+
+  /* scrollbars */
+  --scrollbar-track: #0c0d0e;
+  --scrollbar-thumb: #24282c;
+  --scrollbar-thumb-hover: #4f5358;
+
+  /* motion: see the motion table in docs/design-audit/01-visual-ux.md */
+  --dur-fast: 140ms;
+  --dur-panel: 200ms;
+  --dur-modal: 220ms;
 }
 
 html.light {
-  --bg-canvas: #ffffff;
-  --bg-surface: #f6f8fa;
-  --bg-elevated: #eaeef2;
-  --border-default: #d0d7de;
-  --text-primary: #1f2328;
-  --text-muted: #656d76;
-  --accent-bar: #0969da;
-  --accent-bar-hover: #218bff;
-  --stat-add: #1a7f37;
-  --stat-del: #cf222e;
-  --scrollbar-track: #f6f8fa;
-  --scrollbar-thumb: #d0d7de;
-  --scrollbar-thumb-hover: #afb8c1;
   color-scheme: light;
+
+  --bg-canvas: #ffffff;
+  --bg-surface: #f6f7f9;
+  --bg-elevated: #edf0f3;
+
+  --border-default: #dde2e7;
+  --border-strong: #c2cad1;
+  --border-control: #7e8892;
+
+  --text-primary: #10151a;
+  --text-secondary: #46525e;
+  --text-muted: #5d6873;
+
+  --accent: #0b5f6b;
+  --accent-solid: #0b5f6b;
+  --accent-solid-hover: #0a4f59;
+  --accent-fg: #ffffff;
+
+  --stat-add: #157347;
+  --stat-del: #b3261e;
+  --stat-warn: #8A5A00;
+
+  --provider-github: #4A5560;
+  --provider-gitlab: #8A5A00;
+
+  --scrollbar-track: #f6f7f9;
+  --scrollbar-thumb: #dde2e7;
+  --scrollbar-thumb-hover: #c2cad1;
 }
 
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", sans-serif;
+  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", "Noto Sans SC",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* Data-dense UI: figures must not jitter when values change. */
+  font-variant-numeric: tabular-nums;
 }
 
 code,
 pre,
 .font-mono {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
+  /*
+   * One focus ring for the whole app. Tailwind's outline-none utility still
+   * wins over this rule (utilities layer), so components must not use it
+   * without a replacement ring.
+   */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
   button:not(:disabled),
   [role="button"]:not(:disabled):not([aria-disabled="true"]),
   select:not(:disabled),
@@ -57,12 +150,49 @@ pre,
     cursor: pointer;
   }
 
+  /*
+   * Tactile press feedback. Kept in the base layer so any transition-*
+   * utility on a control still wins over this property list.
+   */
+  button:not(:disabled),
+  [role="button"]:not(:disabled):not([aria-disabled="true"]) {
+    transition-property: transform;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-snappy);
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not(:disabled):not([aria-disabled="true"]):active {
+    transform: scale(0.97);
+  }
+
   button:disabled,
   [role="button"][aria-disabled="true"],
   select:disabled,
   input[type="checkbox"]:disabled,
   input[type="radio"]:disabled {
     cursor: not-allowed;
+  }
+}
+
+@layer utilities {
+  /* every number that sits in a column or is compared across rows */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hairline {
+    border-color: var(--border-default);
+  }
+
+  /*
+    Long lists (commit history in the drawer) opt out of rendering while
+    off-screen. Deliberately NOT used inside the dashboard export region:
+    html-to-image clones the subtree, and skipped content would come out blank.
+  */
+  .cv-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 44px;
   }
 }
 
@@ -92,6 +222,50 @@ pre,
 
 ::-webkit-scrollbar-corner {
   background: var(--scrollbar-track);
+}
+
+/* Modal entrance: 220ms panel, 200ms overlay — see the motion table. */
+@keyframes dialog-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes drawer-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-state="open"].dialog-overlay {
+  animation: dialog-overlay-in var(--dur-panel) var(--ease-snappy) both;
+}
+
+[data-state="open"].dialog-panel {
+  animation: dialog-panel-in var(--dur-modal) var(--ease-snappy) both;
+}
+
+[data-state="open"].drawer-panel {
+  animation: drawer-panel-in var(--dur-modal) var(--ease-snappy) both;
 }
 
 @keyframes wrapped-slide-in-right {
@@ -153,17 +327,6 @@ pre,
   }
 }
 
-@keyframes wrapped-glow {
-  0% {
-    opacity: 0.72;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
-}
-
 .wrapped-pop {
   animation: wrapped-pop-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -178,11 +341,7 @@ pre,
   animation: wrapped-bar-y 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.wrapped-glow {
-  animation: wrapped-glow 6s ease-in-out infinite alternate;
-  will-change: transform, opacity;
-}
-
+/* export must be a still frame: html-to-image captures animated nodes mid-flight */
 .wrapped-exporting,
 .wrapped-exporting * {
   animation: none !important;
@@ -213,12 +372,15 @@ pre,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* the tactile :active scale is motion too — drop it, not just its duration */
+  *:active {
+    transform: none !important;
+  }
   .wrapped-slide-in-right,
   .wrapped-slide-in-left,
   .wrapped-pop,
   .wrapped-grow-x,
   .wrapped-grow-y,
-  .wrapped-glow,
   .update-indeterminate {
     animation: none !important;
   }

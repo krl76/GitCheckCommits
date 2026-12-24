@@ -17,8 +17,8 @@ describe("UpdateProgressBar", () => {
       />
     );
 
-    expect(screen.getByText("Подключение...")).toBeTruthy();
-    expect(screen.getByText("...")).toBeTruthy();
+    expect(screen.getByText("Подключение…")).toBeTruthy();
+    expect(screen.getByText("…")).toBeTruthy();
     const bar = screen.getByRole("progressbar");
     expect(bar.getAttribute("aria-valuenow")).toBeNull();
     const inner = bar.firstElementChild as HTMLElement;
@@ -34,12 +34,12 @@ describe("UpdateProgressBar", () => {
           downloaded: 5 * 1024 * 1024,
           total: 20 * 1024 * 1024,
           percent: 25,
-          message: "Downloading update...",
+          message: "Downloading update…",
         }}
       />
     );
 
-    expect(screen.getByText("Скачивание обновления...")).toBeTruthy();
+    expect(screen.getByText("Скачивание обновления…")).toBeTruthy();
     expect(screen.getByText("5.0 / 20.0 MB · 25%")).toBeTruthy();
     const bar = screen.getByRole("progressbar");
     expect(bar.getAttribute("aria-valuenow")).toBe("25");
@@ -56,12 +56,12 @@ describe("UpdateProgressBar", () => {
           downloaded: 3.5 * 1024 * 1024,
           total: 0,
           percent: 0,
-          message: "Downloading update...",
+          message: "Downloading update…",
         }}
       />
     );
 
-    expect(screen.getByText("Скачивание обновления...")).toBeTruthy();
+    expect(screen.getByText("Скачивание обновления…")).toBeTruthy();
     expect(screen.getByText("3.5 MB")).toBeTruthy();
     const inner = screen.getByRole("progressbar").firstElementChild as HTMLElement;
     expect(inner.className).toContain("update-indeterminate");

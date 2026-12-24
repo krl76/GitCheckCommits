@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type * as echarts from "echarts";
 import { AlertTriangle, FolderGit2, Loader2 } from "lucide-react";
 import { api } from "./api/client";
@@ -27,9 +28,15 @@ import { QuickSwitcherModal } from "./components/modals/QuickSwitcherModal";
 import { ShortcutsModal } from "./components/modals/ShortcutsModal";
 import { WhatsNewModal } from "./components/modals/WhatsNewModal";
 import { UpdateProgressBar } from "./components/common/UpdateProgressBar";
+import { ErrorBoundary } from "./components/common/ErrorBoundary";
 
 export function App() {
   const t = useT();
+  /*
+    App renders the whole tree, so a bare useAppStore() meant every store write
+    (sync ticks, toasts, hover state) re-rendered everything. The shallow
+    selector keeps App tied to the fields it actually renders.
+  */
   const {
     gitStatus,
     settings,
@@ -54,7 +61,33 @@ export function App() {
     handleUpdateProgress,
     installUpdate,
     dismissUpdate,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      gitStatus: s.gitStatus,
+      settings: s.settings,
+      repos: s.repos,
+      selectedRepoIds: s.selectedRepoIds,
+      dashboard: s.dashboard,
+      loadingDashboard: s.loadingDashboard,
+      syncProgress: s.syncProgress,
+      viewMode: s.viewMode,
+      appVersion: s.appVersion,
+      selectedProfileIds: s.selectedProfileIds,
+      activeUnifiedProfileId: s.activeUnifiedProfileId,
+      toast: s.toast,
+      updateInfo: s.updateInfo,
+      updateProgress: s.updateProgress,
+      updateDismissed: s.updateDismissed,
+      installingUpdate: s.installingUpdate,
+      setToast: s.setToast,
+      loadInitial: s.loadInitial,
+      applyTheme: s.applyTheme,
+      handleSyncProgress: s.handleSyncProgress,
+      handleUpdateProgress: s.handleUpdateProgress,
+      installUpdate: s.installUpdate,
+      dismissUpdate: s.dismissUpdate,
+    }))
+  );
   const [addRemoteOpen, setAddRemoteOpen] = useState(false);
   const [addProfileOpen, setAddProfileOpen] = useState(false);
   const [aliasesOpen, setAliasesOpen] = useState(false);
@@ -67,6 +100,21 @@ export function App() {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const dashboardRef = useRef<HTMLDivElement>(null);
   const overviewChartRef = useRef<echarts.ECharts | null>(null);
+
+  /*
+    Stable callbacks: the sidebar and the dashboard sections are memoised, and
+    inline arrow props would defeat that on every App render.
+  */
+  const openAddRemote = useCallback(() => setAddRemoteOpen(true), []);
+  const openAddProfile = useCallback(() => setAddProfileOpen(true), []);
+  const openAliases = useCallback(() => setAliasesOpen(true), []);
+  const openNoise = useCallback(() => setNoiseOpen(true), []);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const openSupport = useCallback(() => setSupportOpen(true), []);
+  const openExport = useCallback(() => setExportOpen(true), []);
+  const handleChartInstance = useCallback((inst: echarts.ECharts | null) => {
+    overviewChartRef.current = inst;
+  }, []);
 
   useEffect(() => {
     void loadInitial();
@@ -158,45 +206,45 @@ export function App() {
 
   const renderSyncCard = () =>
     activeSyncItems.length > 0 ? (
-      <div className="space-y-2.5" data-testid="active-sync-banner">
+      <div className="space-y-2" data-testid="active-sync-banner">
         {activeSyncItems.map(({ id, repo, progress }) => (
           <div
             key={id}
-            className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm"
+            className="rounded-lg border border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <Loader2 className="w-4 h-4 animate-spin text-[#58a6ff] shrink-0" />
+              <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)] shrink-0" />
               <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-[var(--text-primary)] truncate">
                     {t("syncingRepoLabel")} {repo?.name ?? `#${id}`}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider bg-[#1f6feb]/20 text-[#58a6ff] border border-[#1f6feb]/40">
+                  <span className="px-2 py-0.5 rounded-full text-2xs font-medium  tracking-wider bg-[var(--accent-solid)]/20 text-[var(--accent)] border border-[var(--accent-solid)]/40">
                     {stageLabel(progress.stage)}
                   </span>
                   {progress.processedCommits > 0 && (
-                    <span className="font-mono text-[11px] text-[var(--text-primary)]">
+                    <span className="font-mono text-2xs text-[var(--text-primary)]">
                       {formatCount(progress.processedCommits)} {t("commitsProcessedLabel")}
                     </span>
                   )}
                   {typeof progress.percent === "number" && progress.percent > 0 && (
-                    <span className="font-mono text-[11px] text-[var(--text-primary)]">
+                    <span className="font-mono text-2xs text-[var(--text-primary)]">
                       {progress.percent}%
-                      {typeof progress.bytes === "number" && progress.bytes > 0
+                      {typeof progress.bytes ==="number" && progress.bytes > 0
                         ? ` · ${(progress.bytes / (1024 * 1024)).toFixed(1)} MB`
                         : ""}
                     </span>
                   )}
                 </div>
                 {progress.message && (
-                  <div className="text-[11px] text-[var(--text-muted)] truncate">{progress.message}</div>
+                  <div className="text-2xs text-[var(--text-muted)] truncate">{progress.message}</div>
                 )}
               </div>
             </div>
             <button
               type="button"
               onClick={() => void api.cancelSync(id).catch((err) => setToast(String(err)))}
-              className="shrink-0 px-2.5 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[#f85149] hover:border-[#f85149]/60 cursor-pointer"
+              className="shrink-0 px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--stat-del)] hover:border-[var(--stat-del)]/60 cursor-pointer"
             >
               {t("cancel")}
             </button>
@@ -207,18 +255,29 @@ export function App() {
 
   return (
     <div className="h-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-md focus:border focus:border-[var(--accent)] focus:bg-[var(--bg-elevated)] focus:text-xs focus:text-[var(--text-primary)]"
+      >
+        {t("skipToContent")}
+      </a>
       <Sidebar
-        onOpenAddRemote={() => setAddRemoteOpen(true)}
-        onOpenAddProfile={() => setAddProfileOpen(true)}
-        onOpenAliases={() => setAliasesOpen(true)}
-        onOpenNoise={() => setNoiseOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onOpenSupport={() => setSupportOpen(true)}
+        onOpenAddRemote={openAddRemote}
+        onOpenAddProfile={openAddProfile}
+        onOpenAliases={openAliases}
+        onOpenNoise={openNoise}
+        onOpenSettings={openSettings}
+        onOpenSupport={openSupport}
       />
 
-      <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-5">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 min-w-0 overflow-y-auto [scrollbar-gutter:stable] p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-5 focus:outline-none"
+      >
+        <ErrorBoundary>
         {updateInfo?.available && !updateDismissed && (
-          <div className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-2.5 space-y-2 text-xs">
+          <div className="rounded-lg border border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/10 px-4 py-2 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <span>
@@ -234,7 +293,7 @@ export function App() {
                       e.preventDefault();
                       openExternalUrl(updateInfo.releaseUrl);
                     }}
-                    className="text-[#58a6ff] hover:underline shrink-0"
+                    className="text-[var(--accent)] hover:underline shrink-0"
                   >
                     {t("releaseNotes")}
                   </a>
@@ -245,7 +304,7 @@ export function App() {
                   type="button"
                   disabled={installingUpdate}
                   onClick={() => void installUpdate()}
-                  className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium disabled:opacity-50"
+                  className="px-2 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50"
                 >
                   {installingUpdate ? t("updating") : t("updateAndRestart")}
                 </button>
@@ -253,7 +312,7 @@ export function App() {
                   type="button"
                   aria-label={t("dismissUpdate")}
                   onClick={dismissUpdate}
-                  className="px-1.5 py-0.5 rounded hover:bg-[var(--bg-elevated)] text-sm leading-none"
+                  className="px-1 py-0.5 rounded hover:bg-[var(--bg-elevated)] text-sm leading-none"
                 >
                   ×
                 </button>
@@ -264,22 +323,22 @@ export function App() {
         )}
 
         {gitStatus && (!gitStatus.available || gitStatus.versionWarning) && (
-          <div className="rounded-lg border border-[#f85149]/60 bg-[#f85149]/10 p-4 flex items-center justify-between text-xs">
+          <div className="rounded-lg border border-[var(--stat-del)]/60 bg-[var(--stat-del)]/10 p-4 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-[#f85149]" />
+              <AlertTriangle className="w-4 h-4 text-[var(--stat-del)]" />
               {!gitStatus.available ? (
                 <span>{t("gitNotFoundMessage")}</span>
               ) : (
                 <span>{gitStatus.versionWarning}</span>
               )}
             </div>
-            <button onClick={() => setSettingsOpen(true)} className="px-2.5 py-1 rounded border border-[#f85149]/60">
+            <button onClick={() => setSettingsOpen(true)} className="px-2 py-1 rounded border border-[var(--stat-del)]/60">
               {t("openSettings")}
             </button>
           </div>
         )}
 
-        {viewMode === "profile" ? (
+        {viewMode ==="profile" ? (
           <ProfileView />
         ) : viewMode === "compare-profiles" ? (
           <ProfileCompareView />
@@ -294,14 +353,14 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setAddRemoteOpen(true)}
-                className="px-3 py-1.5 rounded-md bg-[var(--accent-bar)] hover:bg-[var(--accent-bar-hover)] text-white text-xs font-medium"
+                className="px-3 py-1 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] text-xs font-medium"
               >
                 {t("emptyAddRepo")}
               </button>
               <button
                 type="button"
                 onClick={() => setAddProfileOpen(true)}
-                className="px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-xs font-medium"
+                className="px-3 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-xs font-medium"
               >
                 {t("emptyAddProfile")}
               </button>
@@ -310,20 +369,21 @@ export function App() {
         ) : (
           <div ref={dashboardRef} className="space-y-5">
             {renderSyncCard()}
-            <FilterHeader onOpenExport={() => setExportOpen(true)} onOpenNoise={() => setNoiseOpen(true)} />
+            <FilterHeader onOpenExport={openExport} onOpenNoise={openNoise} />
             {loadingDashboard && !dashboard ? (
               <DashboardSkeleton />
             ) : activeSyncItems.length > 0 && (!dashboard || dashboard.totalCommits === 0) ? null : (
               <>
-                <OverviewCard onChartInstance={(inst) => (overviewChartRef.current = inst)} />
+                <ContributorGrid onOpenAliases={openAliases} />
+                <OverviewCard onChartInstance={handleChartInstance} />
                 {dashboard && (
                   <TeamInsightsPanel commitsOnly={isCommitsOnlySelection(repos, selectedRepoIds)} />
                 )}
-                <ContributorGrid onOpenAliases={() => setAliasesOpen(true)} />
               </>
             )}
           </div>
         )}
+        </ErrorBoundary>
       </main>
 
       <ContributorDrawer />
@@ -343,11 +403,18 @@ export function App() {
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <WhatsNewModal open={whatsNewOpen} version={appVersion} releaseUrl={updateInfo?.releaseUrl} onClose={() => setWhatsNewOpen(false)} />
 
-      {toast && (
-        <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs shadow-lg">
-          {toast}
-        </div>
-      )}
+      {/*
+        The toast is the app's only error channel, so it has to be announced.
+        The live region stays mounted: screen readers ignore regions that are
+        inserted together with their content.
+      */}
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {toast && (
+          <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs shadow-lg">
+            {toast}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

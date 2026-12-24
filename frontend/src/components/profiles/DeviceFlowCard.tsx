@@ -24,20 +24,20 @@ export function DeviceFlowCard() {
   return (
     <div
       data-testid="device-flow-card"
-      className={`rounded-md border p-3 space-y-2.5 text-xs ${
+      className={`rounded-md border p-3 space-y-2 text-xs ${
         isGitLab
-          ? "border-[#fc6d26]/50 bg-[#fc6d26]/10"
-          : "border-[#1f6feb]/50 bg-[#1f6feb]/10"
+          ?"border-[var(--provider-gitlab)]/50 bg-[var(--provider-gitlab)]/10"
+          :"border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/10"
       }`}
     >
       <div className="font-medium text-[var(--text-primary)]">
         {isGitLab ? t("enterCodeOnGitLab") : t("enterCodeOnGitHub")}
       </div>
 
-      <div className="flex items-center justify-between gap-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] px-2.5 py-2">
+      <div className="flex items-center justify-between gap-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] px-2 py-2">
         <code
           className={`font-mono text-base font-semibold tracking-widest select-all truncate ${
-            isGitLab ? "text-[#fc6d26]" : "text-[#58a6ff]"
+            isGitLab ?"text-[var(--provider-gitlab)]" :"text-[var(--accent)]"
           }`}
         >
           {deviceFlow.userCode}
@@ -47,9 +47,9 @@ export function DeviceFlowCard() {
           onClick={handleCopy}
           title={t("copyCode")}
           aria-label={t("copyCode")}
-          className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[11px] hover:border-[#58a6ff] cursor-pointer"
+          className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-default)] bg-[var(--bg-elevated)] text-2xs hover:border-[var(--accent)] cursor-pointer"
         >
-          {copied ? <Check className="w-3 h-3 text-[#3fb950]" /> : <Copy className="w-3 h-3" />}
+          {copied ? <Check className="w-3 h-3 text-[var(--stat-add)]" /> : <Copy className="w-3 h-3" />}
           <span>{copied ? t("copied") : t("copyBtn")}</span>
         </button>
       </div>
@@ -62,10 +62,10 @@ export function DeviceFlowCard() {
           e.preventDefault();
           openExternalUrl(deviceFlow.verificationUri);
         }}
-        className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-white font-medium ${
+        className={`w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md text-[var(--accent-fg)] font-medium ${
           isGitLab
-            ? "bg-[#fc6d26] hover:bg-[#e24329]"
-            : "bg-[#238636] hover:bg-[#238636]/90"
+            ?"bg-[var(--provider-gitlab)] hover:bg-[var(--provider-gitlab)]"
+            : "bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)]"
         }`}
       >
         <ExternalLink className="w-3.5 h-3.5" />
@@ -73,14 +73,14 @@ export function DeviceFlowCard() {
       </a>
 
       <div className="flex items-center justify-between gap-2 pt-0.5">
-        <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] min-w-0 truncate">
-          <Loader2 className="w-3 h-3 animate-spin text-[#58a6ff] shrink-0" />
+        <span className="inline-flex items-center gap-1 text-2xs text-[var(--text-muted)] min-w-0 truncate">
+          <Loader2 className="w-3 h-3 animate-spin text-[var(--accent)] shrink-0" />
           <span className="truncate">{t("waitingForAuth")}</span>
         </span>
         <button
           type="button"
           onClick={cancelGitHubDeviceFlow}
-          className="shrink-0 text-[11px] px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+          className="shrink-0 text-2xs px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
         >
           {t("cancel")}
         </button>

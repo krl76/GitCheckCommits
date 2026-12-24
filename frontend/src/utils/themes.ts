@@ -1,3 +1,5 @@
+import { invalidateTokenCache } from "./tokens";
+
 export type ThemeId =
   | "dark"
   | "light"
@@ -8,17 +10,36 @@ export type ThemeId =
   | "custom"
   | "system";
 
+/**
+ * Full colour contract. Every field maps 1:1 to a CSS custom property
+ * (see CSS_VAR_BY_KEY) and is the only place a colour may be defined.
+ * Components reference var(--…) instead of hex literals.
+ */
 export interface CustomThemeColors {
+  /* surfaces */
   bgCanvas: string;
   bgSurface: string;
   bgElevated: string;
+  /* borders: default = decorative hairline, control = control boundary (>=3:1) */
   borderDefault: string;
+  borderStrong: string;
+  borderControl: string;
+  /* text */
   textPrimary: string;
+  textSecondary: string;
   textMuted: string;
-  accentBar: string;
-  accentBarHover: string;
+  /* accent: --accent is for text/links/focus, --accent-solid is a fill */
+  accent: string;
+  accentSolid: string;
+  accentSolidHover: string;
+  accentFg: string;
+  /* data semantics */
   statAdd: string;
   statDel: string;
+  statWarn: string;
+  /* provider marks */
+  providerGithub: string;
+  providerGitlab: string;
 }
 
 export interface ThemePreset {
@@ -28,125 +49,71 @@ export interface ThemePreset {
   colors: CustomThemeColors;
 }
 
-export const THEME_PRESETS: ThemePreset[] = [
-  {
-    id: "dark",
-    label: "GitHub Dark",
-    colorScheme: "dark",
-    colors: {
-      bgCanvas: "#0d1117",
-      bgSurface: "#161b22",
-      bgElevated: "#21262d",
-      borderDefault: "#30363d",
-      textPrimary: "#e6edf3",
-      textMuted: "#8b949e",
-      accentBar: "#1f6feb",
-      accentBarHover: "#388bfd",
-      statAdd: "#3fb950",
-      statDel: "#f85149",
-    },
-  },
-  {
-    id: "light",
-    label: "GitHub Light",
-    colorScheme: "light",
-    colors: {
-      bgCanvas: "#ffffff",
-      bgSurface: "#f6f8fa",
-      bgElevated: "#eaeef2",
-      borderDefault: "#d0d7de",
-      textPrimary: "#1f2328",
-      textMuted: "#656d76",
-      accentBar: "#0969da",
-      accentBarHover: "#218bff",
-      statAdd: "#1a7f37",
-      statDel: "#cf222e",
-    },
-  },
-  {
-    id: "nord",
-    label: "Nord",
-    colorScheme: "dark",
-    colors: {
-      bgCanvas: "#242933",
-      bgSurface: "#2e3440",
-      bgElevated: "#3b4252",
-      borderDefault: "#4c566a",
-      textPrimary: "#eceff4",
-      textMuted: "#9aa5b8",
-      accentBar: "#5e81ac",
-      accentBarHover: "#81a1c1",
-      statAdd: "#a3be8c",
-      statDel: "#bf616a",
-    },
-  },
-  {
-    id: "dracula",
-    label: "Dracula",
-    colorScheme: "dark",
-    colors: {
-      bgCanvas: "#1e1f29",
-      bgSurface: "#282a36",
-      bgElevated: "#343746",
-      borderDefault: "#44475a",
-      textPrimary: "#f8f8f2",
-      textMuted: "#9ea4c4",
-      accentBar: "#bd93f9",
-      accentBarHover: "#d1b3ff",
-      statAdd: "#50fa7b",
-      statDel: "#ff5555",
-    },
-  },
-  {
-    id: "tokyo-night",
-    label: "Tokyo Night",
-    colorScheme: "dark",
-    colors: {
-      bgCanvas: "#16161e",
-      bgSurface: "#1a1b26",
-      bgElevated: "#24283b",
-      borderDefault: "#3b4261",
-      textPrimary: "#c0caf5",
-      textMuted: "#7982a9",
-      accentBar: "#7aa2f7",
-      accentBarHover: "#8db0ff",
-      statAdd: "#9ece6a",
-      statDel: "#f7768e",
-    },
-  },
-  {
-    id: "solarized-dark",
-    label: "Solarized Dark",
-    colorScheme: "dark",
-    colors: {
-      bgCanvas: "#00212b",
-      bgSurface: "#002b36",
-      bgElevated: "#073642",
-      borderDefault: "#234a54",
-      textPrimary: "#eee8d5",
-      textMuted: "#839496",
-      accentBar: "#268bd2",
-      accentBarHover: "#4ba3e3",
-      statAdd: "#859900",
-      statDel: "#dc322f",
-    },
-  },
-];
+/** Keys a user or preset must provide; everything else is derived from these. */
+type CoreColors = Pick<
+  CustomThemeColors,
+  | "bgCanvas"
+  | "bgSurface"
+  | "bgElevated"
+  | "borderDefault"
+  | "textPrimary"
+  | "textMuted"
+  | "accentSolid"
+  | "accentSolidHover"
+  | "statAdd"
+  | "statDel"
+>;
 
-export const DEFAULT_CUSTOM_THEME: CustomThemeColors = { ...THEME_PRESETS[0].colors };
+type CoreSeed = CoreColors & Partial<CustomThemeColors>;
 
+/** All 18 keys, in the order they are written to the document. */
 const COLOR_KEYS: (keyof CustomThemeColors)[] = [
   "bgCanvas",
   "bgSurface",
   "bgElevated",
   "borderDefault",
+  "borderStrong",
+  "borderControl",
   "textPrimary",
+  "textSecondary",
   "textMuted",
-  "accentBar",
-  "accentBarHover",
+  "accent",
+  "accentSolid",
+  "accentSolidHover",
+  "accentFg",
   "statAdd",
   "statDel",
+  "statWarn",
+  "providerGithub",
+  "providerGitlab",
 ];
+
+/** Keys written by earlier versions — accepted on read, never written back. */
+const LEGACY_KEY_ALIASES: Record<string, keyof CustomThemeColors> = {
+  accentBar: "accentSolid",
+  accentBarHover: "accentSolidHover",
+};
+
+export const CSS_VAR_BY_KEY: Record<keyof CustomThemeColors, string> = {
+  bgCanvas: "--bg-canvas",
+  bgSurface: "--bg-surface",
+  bgElevated: "--bg-elevated",
+  borderDefault: "--border-default",
+  borderStrong: "--border-strong",
+  borderControl: "--border-control",
+  textPrimary: "--text-primary",
+  textSecondary: "--text-secondary",
+  textMuted: "--text-muted",
+  accent: "--accent",
+  accentSolid: "--accent-solid",
+  accentSolidHover: "--accent-solid-hover",
+  accentFg: "--accent-fg",
+  statAdd: "--stat-add",
+  statDel: "--stat-del",
+  statWarn: "--stat-warn",
+  providerGithub: "--provider-github",
+  providerGitlab: "--provider-gitlab",
+};
 
 function isValidHex(value: unknown): value is string {
   return typeof value === "string" && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value.trim());
@@ -160,13 +127,237 @@ function expandHex(hex: string): string {
   return `#${clean}`;
 }
 
-function relativeLuminance(hex: string): number {
+function channels(hex: string): [number, number, number] {
   const full = expandHex(hex).slice(1);
-  const r = parseInt(full.slice(0, 2), 16) / 255;
-  const g = parseInt(full.slice(2, 4), 16) / 255;
-  const b = parseInt(full.slice(4, 6), 16) / 255;
+  return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+}
+
+function toHex(r: number, g: number, b: number): string {
+  const part = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
+  return `#${part(r)}${part(g)}${part(b)}`;
+}
+
+export function relativeLuminance(hex: string): number {
+  const [r, g, b] = channels(hex).map((v) => v / 255);
   const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+/** WCAG 2.x contrast ratio between two opaque colours. */
+export function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  const [hi, lo] = la > lb ? [la, lb] : [lb, la];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** sRGB mix: t=0 returns a, t=1 returns b. */
+function mix(a: string, b: string, t: number): string {
+  const [ar, ag, ab] = channels(a);
+  const [br, bg, bb] = channels(b);
+  return toHex(ar + (br - ar) * t, ag + (bg - ag) * t, ab + (bb - ab) * t);
+}
+
+/**
+ * Nudge a colour away from the surface until it reaches minRatio. Derived
+ * tokens use this so custom themes (where the user only picks 10 colours)
+ * still land on accessible values.
+ */
+function ensureContrast(fg: string, bg: string, minRatio: number, colorScheme: "dark" | "light"): string {
+  if (contrastRatio(fg, bg) >= minRatio) return expandHex(fg);
+  const target = colorScheme === "dark" ? "#ffffff" : "#000000";
+  for (let step = 1; step <= 100; step++) {
+    const candidate = mix(fg, target, step / 100);
+    if (contrastRatio(candidate, bg) >= minRatio) return candidate;
+  }
+  return target;
+}
+
+/** Readable foreground for a filled control. */
+function pickForeground(fill: string): string {
+  return contrastRatio(fill, "#ffffff") >= contrastRatio(fill, "#000000") ? "#ffffff" : "#000000";
+}
+
+function finalize(seed: CoreSeed, colorScheme: "dark" | "light"): CustomThemeColors {
+  const { bgCanvas, bgSurface, bgElevated, borderDefault, textPrimary, textMuted } = seed;
+  const { accentSolid, accentSolidHover, statAdd, statDel } = seed;
+  return {
+    bgCanvas,
+    bgSurface,
+    bgElevated,
+    borderDefault,
+    borderStrong: seed.borderStrong ?? mix(borderDefault, textPrimary, 0.22),
+    borderControl:
+      seed.borderControl ?? ensureContrast(mix(borderDefault, textMuted, 0.55), bgCanvas, 3, colorScheme),
+    textPrimary,
+    textSecondary: seed.textSecondary ?? ensureContrast(mix(textPrimary, textMuted, 0.5), bgCanvas, 4.5, colorScheme),
+    textMuted,
+    accent: seed.accent ?? ensureContrast(accentSolid, bgCanvas, 4.5, colorScheme),
+    accentSolid,
+    accentSolidHover,
+    accentFg: seed.accentFg ?? pickForeground(accentSolid),
+    statAdd,
+    statDel,
+    statWarn: seed.statWarn ?? ensureContrast(colorScheme === "dark" ? "#E0B04A" : "#8A5A00", bgCanvas, 4.5, colorScheme),
+    providerGithub: seed.providerGithub ?? (colorScheme === "dark" ? "#9BA7B2" : "#4A5560"),
+    providerGitlab:
+      seed.providerGitlab ?? ensureContrast(colorScheme === "dark" ? "#E0B04A" : "#8A5A00", bgCanvas, 4.5, colorScheme),
+  };
+}
+
+/** The 10 core colours of the dark preset — fallback when parsing custom themes. */
+const DARK_CORE: CoreColors = {
+  bgCanvas: "#0c0d0e",
+  bgSurface: "#141618",
+  bgElevated: "#1a1d20",
+  borderDefault: "#24282c",
+  textPrimary: "#e6edf3",
+  textMuted: "#8b949e",
+  accentSolid: "#12626e",
+  accentSolidHover: "#17798a",
+  statAdd: "#4fc97f",
+  statDel: "#f87171",
+};
+
+const LIGHT_CORE: CoreColors = {
+  bgCanvas: "#ffffff",
+  bgSurface: "#f6f7f9",
+  bgElevated: "#edf0f3",
+  borderDefault: "#dde2e7",
+  textPrimary: "#10151a",
+  textMuted: "#5d6873",
+  accentSolid: "#0b5f6b",
+  accentSolidHover: "#0a4f59",
+  statAdd: "#157347",
+  statDel: "#b3261e",
+};
+
+export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: "dark",
+    label: "Carbon",
+    colorScheme: "dark",
+    /* explicit accent: bright cyan for text/focus, dark teal for fills */
+    colors: finalize({ ...DARK_CORE, accent: "#5ad4e0" }, "dark"),
+  },
+  {
+    id: "light",
+    label: "Paper",
+    colorScheme: "light",
+    colors: finalize(
+      {
+        ...LIGHT_CORE,
+        borderStrong: "#c2cad1",
+        borderControl: "#7e8892",
+        textSecondary: "#46525e",
+      },
+      "light"
+    ),
+  },
+  {
+    id: "nord",
+    label: "Nord",
+    colorScheme: "dark",
+    colors: finalize(
+      {
+        bgCanvas: "#242933",
+        bgSurface: "#2e3440",
+        bgElevated: "#3b4252",
+        borderDefault: "#4c566a",
+        textPrimary: "#eceff4",
+        textMuted: "#a5afc0",
+        accentSolid: "#5e81ac",
+        accentSolidHover: "#81a1c1",
+        statAdd: "#a3be8c",
+        statDel: "#c97980",
+      },
+      "dark"
+    ),
+  },
+  {
+    id: "dracula",
+    label: "Dracula",
+    colorScheme: "dark",
+    colors: finalize(
+      {
+        bgCanvas: "#1e1f29",
+        bgSurface: "#282a36",
+        bgElevated: "#343746",
+        borderDefault: "#44475a",
+        textPrimary: "#f8f8f2",
+        textMuted: "#9ea4c4",
+        accentSolid: "#bd93f9",
+        accentSolidHover: "#d1b3ff",
+        statAdd: "#50fa7b",
+        statDel: "#ff5555",
+      },
+      "dark"
+    ),
+  },
+  {
+    id: "tokyo-night",
+    label: "Tokyo Night",
+    colorScheme: "dark",
+    colors: finalize(
+      {
+        bgCanvas: "#16161e",
+        bgSurface: "#1a1b26",
+        bgElevated: "#24283b",
+        borderDefault: "#3b4261",
+        textPrimary: "#c0caf5",
+        textMuted: "#868fb2",
+        accentSolid: "#7aa2f7",
+        accentSolidHover: "#8db0ff",
+        statAdd: "#9ece6a",
+        statDel: "#f7768e",
+      },
+      "dark"
+    ),
+  },
+  {
+    id: "solarized-dark",
+    label: "Solarized Dark",
+    colorScheme: "dark",
+    colors: finalize(
+      {
+        bgCanvas: "#00212b",
+        bgSurface: "#002b36",
+        bgElevated: "#073642",
+        borderDefault: "#234a54",
+        textPrimary: "#eee8d5",
+        textMuted: "#8c9b9d",
+        accentSolid: "#268bd2",
+        accentSolidHover: "#4ba3e3",
+        statAdd: "#859900",
+        statDel: "#e25552",
+      },
+      "dark"
+    ),
+  },
+];
+
+export const DEFAULT_CUSTOM_THEME: CustomThemeColors = { ...THEME_PRESETS[0].colors };
+
+/**
+ * Only core keys are read from stored JSON: everything else is derived, so a
+ * stored file can never pin a derived value to a stale surface colour.
+ */
+function coreFrom(parsed: Partial<Record<keyof CustomThemeColors, unknown>>, fallback: CoreColors): CoreSeed {
+  const seed: Record<string, string> = { ...fallback };
+  for (const key of Object.keys(fallback) as (keyof CoreColors)[]) {
+    const val = parsed[key];
+    if (isValidHex(val)) {
+      seed[key] = val.trim();
+    }
+  }
+  for (const [legacy, modern] of Object.entries(LEGACY_KEY_ALIASES)) {
+    const val = parsed[legacy as keyof CustomThemeColors];
+    /* a modern key always wins over its legacy alias */
+    if (isValidHex(val) && !isValidHex(parsed[modern])) {
+      seed[modern] = val.trim();
+    }
+  }
+  return seed as CoreSeed;
 }
 
 export function parseCustomTheme(raw?: string): CustomThemeColors {
@@ -175,14 +366,9 @@ export function parseCustomTheme(raw?: string): CustomThemeColors {
   }
   try {
     const parsed = JSON.parse(raw) as Partial<Record<keyof CustomThemeColors, unknown>>;
-    const merged: CustomThemeColors = { ...DEFAULT_CUSTOM_THEME };
-    for (const key of COLOR_KEYS) {
-      const val = parsed[key];
-      if (isValidHex(val)) {
-        merged[key] = val.trim();
-      }
-    }
-    return merged;
+    const core = coreFrom(parsed, DARK_CORE);
+    const colorScheme: "dark" | "light" = relativeLuminance(core.bgCanvas) > 0.5 ? "light" : "dark";
+    return finalize(core, colorScheme);
   } catch {
     return { ...DEFAULT_CUSTOM_THEME };
   }
@@ -195,7 +381,10 @@ export function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-function resolveTheme(themeId: string, customThemeRaw?: string): { colors: CustomThemeColors; colorScheme: "dark" | "light" } {
+function resolveTheme(
+  themeId: string,
+  customThemeRaw?: string
+): { colors: CustomThemeColors; colorScheme: "dark" | "light" } {
   if (themeId === "system") {
     themeId = systemPrefersDark() ? "dark" : "light";
   }
@@ -218,22 +407,15 @@ export function applyThemeToDocument(themeId: string, customThemeRaw?: string): 
   root.classList.remove("dark", "light");
   root.classList.add(colorScheme);
 
-  root.style.setProperty("--bg-canvas", colors.bgCanvas);
-  root.style.setProperty("--bg-surface", colors.bgSurface);
-  root.style.setProperty("--bg-elevated", colors.bgElevated);
-  root.style.setProperty("--border-default", colors.borderDefault);
-  root.style.setProperty("--text-primary", colors.textPrimary);
-  root.style.setProperty("--text-muted", colors.textMuted);
-  root.style.setProperty("--accent-bar", colors.accentBar);
-  root.style.setProperty("--accent-bar-hover", colors.accentBarHover);
-  root.style.setProperty("--stat-add", colors.statAdd);
-  root.style.setProperty("--stat-del", colors.statDel);
+  for (const key of COLOR_KEYS) {
+    root.style.setProperty(CSS_VAR_BY_KEY[key], colors[key]);
+  }
 
-  const scrollbarTrack = colorScheme === "light" ? colors.bgSurface : colors.bgCanvas;
-  const scrollbarThumb = colors.borderDefault;
-  const scrollbarThumbHover = colorScheme === "light" ? "#afb8c1" : colors.textMuted;
-  root.style.setProperty("--scrollbar-track", scrollbarTrack);
-  root.style.setProperty("--scrollbar-thumb", scrollbarThumb);
-  root.style.setProperty("--scrollbar-thumb-hover", scrollbarThumbHover);
+  root.style.setProperty("--scrollbar-track", colorScheme === "light" ? colors.bgSurface : colors.bgCanvas);
+  root.style.setProperty("--scrollbar-thumb", colors.borderDefault);
+  root.style.setProperty("--scrollbar-thumb-hover", colors.borderStrong);
   root.style.setProperty("color-scheme", colorScheme);
+
+  // Canvas-based consumers (ECharts, html-to-image) cache resolved colours.
+  invalidateTokenCache();
 }

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { EChartsOption } from "echarts";
-import { toPng } from "html-to-image";
 import {
   AlertTriangle,
   Building2,
@@ -25,13 +25,18 @@ import { api } from "../../api/client";
 import type { CloneMode, GitHubProfileActivity, GitHubProfileRepo, YearActivityPayload } from "../../api/types";
 import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
+import { categoryColor, chartTokens } from "../../utils/tokens";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { openExternalUrl, getPatCreationUrl } from "../../utils/openExternal";
-import { isDarkTheme } from "../../utils/themes";
 import { prefersReducedMotion } from "../../utils/motion";
+import { heatCellColor, nextHeatIndex } from "../../utils/heatGrid";
 import { EChartBox } from "../charts/EChartBox";
 import { DateRangePicker } from "../common/DateRangePicker";
-import { WrappedModal } from "../modals/WrappedModal";
+// WrappedModal pulls in its own slide renderer and the poster canvas: keep it
+// out of the entry chunk and load it the first time the modal is opened.
+const WrappedModal = lazy(() =>
+  import("../modals/WrappedModal").then((m) => ({ default: m.WrappedModal }))
+);
 import { DeviceFlowCard } from "./DeviceFlowCard";
 import { GitHubIcon } from "../common/GitHubIcon";
 
@@ -97,12 +102,6 @@ function repoOwner(repo: GitHubProfileRepo): string {
   const full = repo.fullName || "";
   if (!full.includes("/")) return "";
   return full.split("/")[0].trim().toLowerCase();
-}
-
-function getCssVar(name: string, fallback: string): string {
-  if (typeof window === "undefined" || typeof document === "undefined") return fallback;
-  const val = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return val || fallback;
 }
 
 interface ContributionStats {
@@ -227,23 +226,6 @@ function computeContributionStats(activity: GitHubProfileActivity[]): Contributi
   };
 }
 
-function heatmapCellColor(commits: number, maxCommits: number): string {
-  if (commits <= 0) return "var(--bg-elevated)";
-  if (maxCommits <= 4) {
-    if (commits === 1) return "#0e4429";
-    if (commits === 2) return "#006d32";
-    if (commits === 3) return "#26a641";
-    return "#39d353";
-  }
-  const ratio = commits / maxCommits;
-  if (ratio <= 0.25) return "#0e4429";
-  if (ratio <= 0.5) return "#006d32";
-  if (ratio <= 0.75) return "#26a641";
-  return "#39d353";
-}
-
-const LANG_COLORS = ["#58a6ff", "#3fb950", "#d2a8ff", "#f0883e", "#f85149", "#79c0ff", "#e3b341", "#8b949e"];
-
 function computeLanguageStats(repos: GitHubProfileRepo[]) {
   const counts = new Map<string, number>();
   let total = 0;
@@ -259,7 +241,7 @@ function computeLanguageStats(repos: GitHubProfileRepo[]) {
       language,
       count,
       percentage: total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
-      color: LANG_COLORS[idx % LANG_COLORS.length],
+      color: categoryColor(idx),
     }));
   return { total, items: sorted };
 }
@@ -284,7 +266,26 @@ export function ProfileView() {
     refreshRepos,
     selectOnlyRepo,
     setToast,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      profiles: s.profiles,
+      selectedProfileIds: s.selectedProfileIds,
+      profileDetails: s.profileDetails,
+      syncingProfileIds: s.syncingProfileIds,
+      deviceFlow: s.deviceFlow,
+      deviceFlowBusy: s.deviceFlowBusy,
+      settings: s.settings,
+      syncGitHubProfile: s.syncGitHubProfile,
+      updateGitHubProfileToken: s.updateGitHubProfileToken,
+      setSelfGitHubProfile: s.setSelfGitHubProfile,
+      removeGitHubProfile: s.removeGitHubProfile,
+      startGitHubDeviceFlow: s.startGitHubDeviceFlow,
+      startGitLabDeviceFlow: s.startGitLabDeviceFlow,
+      refreshRepos: s.refreshRepos,
+      selectOnlyRepo: s.selectOnlyRepo,
+      setToast: s.setToast,
+    }))
+  );
   const locale = settings.language || "en";
 
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>("all");
@@ -299,6 +300,22 @@ export function ProfileView() {
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  /*
+    Roving tabindex: the year heatmap is one tab stop, arrow keys move between
+    days (7 rows, column-major). 365 buttons used to be 365 tab stops.
+  */
+  const heatRef = useRef<HTMLDivElement>(null);
+  const [focusedHeatDate, setFocusedHeatDate] = useState<string | null>(null);
+  const handleHeatKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const cells = Array.from(heatRef.current?.querySelectorAll<HTMLButtonElement>("[data-heat-cell]") ?? []);
+    const current = cells.indexOf(document.activeElement as HTMLButtonElement);
+    if (current < 0) return;
+    const next = nextHeatIndex(current, e.key, cells.length);
+    if (next === null) return;
+    e.preventDefault();
+    cells[next]?.focus();
+    setFocusedHeatDate(cells[next]?.dataset.heatCell ?? null);
+  };
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ date: string; commits: number; x: number; y: number } | null>(null);
   const [searchText, setSearchText] = useState("");
@@ -518,13 +535,13 @@ export function ProfileView() {
 
   const activityOption = useMemo<EChartsOption>(() => {
     const sorted = [...filteredActivity].sort((a, b) => a.dayBucket.localeCompare(b.dayBucket));
-    const isDark = isDarkTheme(settings.theme, settings.customTheme);
-    const bgSurface = getCssVar("--bg-surface", isDark ? "#161b22" : "#f6f8fa");
-    const textPrimary = getCssVar("--text-primary", isDark ? "#e6edf3" : "#1f2328");
-    const textMuted = getCssVar("--text-muted", isDark ? "#8b949e" : "#656d76");
-    const borderCol = getCssVar("--border-default", isDark ? "#30363d" : "#d0d7de");
-    const accentBar = getCssVar("--accent-bar", isDark ? "#1f6feb" : "#0969da");
-    const accentHover = getCssVar("--accent-bar-hover", isDark ? "#388bfd" : "#218bff");
+    const tokens = chartTokens();
+    const bgSurface = tokens.bgSurface;
+    const textPrimary = tokens.textPrimary;
+    const textMuted = tokens.textMuted;
+    const borderCol = tokens.borderDefault;
+    const accentBar = tokens.accentSolid;
+    const accentHover = tokens.accentSolidHover;
 
     return {
       animationDuration: prefersReducedMotion() ? 0 : 220,
@@ -620,7 +637,7 @@ export function ProfileView() {
         language,
         count,
         percentage: total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
-        color: LANG_COLORS[idx % LANG_COLORS.length],
+        color: categoryColor(idx),
       }));
   }, [selectedYear, hasCustomRange, activeTopRepos, repoMetaByFullName]);
 
@@ -676,7 +693,7 @@ export function ProfileView() {
               onClick={() => setSelectedLanguage(null)}
               title={t("clearFilter")}
               aria-label={t("clearFilter")}
-              className="inline-flex items-center justify-center p-1 rounded text-[#58a6ff] hover:bg-[var(--bg-elevated)] shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center p-1 rounded text-[var(--accent)] hover:bg-[var(--bg-elevated)] shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -704,8 +721,8 @@ export function ProfileView() {
                     onMouseEnter={() => setHoveredLangState({ card: cardId, language: l.language })}
                     style={{ width: `${l.percentage}%`, backgroundColor: l.color }}
                     className={`h-full cursor-pointer transition-opacity ${
-                      isDimmed ? "opacity-35" : "opacity-100"
-                    } ${isActive ? "ring-2 ring-inset ring-white/80" : ""}`}
+                      isDimmed ?"opacity-35" :"opacity-100"
+                    } ${isActive ?"ring-2 ring-inset ring-white/80" :""}`}
                   />
                 );
               })}
@@ -713,7 +730,7 @@ export function ProfileView() {
             <div
               className={`h-7 flex items-center gap-2 text-xs px-2 rounded-md border transition-colors ${
                 preview
-                  ? "text-[var(--text-primary)] bg-[var(--bg-elevated)]/60 border-[var(--border-default)]"
+                  ?"text-[var(--text-primary)] bg-[var(--bg-elevated)]/60 border-[var(--border-default)]"
                   : "text-[var(--text-muted)]/60 bg-transparent border-transparent"
               }`}
             >
@@ -729,11 +746,11 @@ export function ProfileView() {
                   </span>
                 </>
               ) : (
-                <span className="truncate text-[11px]">—</span>
+                <span className="truncate text-2xs">—</span>
               )}
             </div>
             <div
-              className="flex flex-wrap gap-1.5"
+              className="flex flex-wrap gap-1"
               onMouseLeave={() => setHoveredLangState((prev) => (prev?.card === cardId ? null : prev))}
             >
               {visibleItems.map((l) => {
@@ -747,10 +764,10 @@ export function ProfileView() {
                     aria-pressed={isActive}
                     onClick={() => toggleLanguage(l.language)}
                     onMouseEnter={() => setHoveredLangState({ card: cardId, language: l.language })}
-                    className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full border cursor-pointer transition-all ${
+                    className={`inline-flex items-center gap-1 text-2xs px-2 py-0.5 rounded-full border cursor-pointer transition-[border-color,background-color,opacity] ${
                       isActive
-                        ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff] ring-1 ring-[#1f6feb]"
-                        : "border-[var(--border-default)] bg-[var(--bg-elevated)]/60 hover:border-[#58a6ff]"
+                        ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)] ring-1 ring-[var(--accent-solid)]"
+                        : "border-[var(--border-default)] bg-[var(--bg-elevated)]/60 hover:border-[var(--accent)]"
                     } ${isDimmed && !isActive ? "opacity-60" : "opacity-100"}`}
                   >
                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: l.color }} />
@@ -765,7 +782,7 @@ export function ProfileView() {
                   onClick={() =>
                     setExpandedLangCards((prev) => ({ ...prev, [cardId]: true }))
                   }
-                  className="inline-flex items-center text-[11px] px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60 text-[#58a6ff] hover:border-[#58a6ff] cursor-pointer"
+                  className="inline-flex items-center text-2xs px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60 text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer"
                 >
                   +{hiddenCount}
                 </button>
@@ -777,27 +794,27 @@ export function ProfileView() {
                     setExpandedLangCards((prev) => ({ ...prev, [cardId]: false }))
                   }
                   aria-label="Collapse languages"
-                  className="inline-flex items-center text-[11px] px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[#58a6ff] cursor-pointer"
+                  className="inline-flex items-center text-2xs px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
                 >
                   −
                 </button>
               )}
             </div>
             {selectedLanguage && matchingRepos.length > 0 && (
-              <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/70 p-2 space-y-1.5">
-                <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] px-1">
+              <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/70 p-2 space-y-1">
+                <div className="text-2xs  tracking-wider text-[var(--text-muted)] px-1">
                   {t("commitsInRepos")} {selectedLanguage} ({matchingRepos.length})
                 </div>
                 <div className="max-h-40 overflow-y-auto divide-y divide-[var(--border-default)]/60">
                   {matchingRepos.map((repo) => (
                     <div
                       key={repo.fullName}
-                      className="flex items-center justify-between gap-2 px-1 py-1 text-[11px]"
+                      className="flex items-center justify-between gap-2 px-1 py-1 text-2xs"
                     >
                       <button
                         type="button"
                         onClick={() => repo.htmlUrl && openExternalUrl(repo.htmlUrl)}
-                        className="inline-flex items-center gap-1.5 min-w-0 text-left font-mono text-[#58a6ff] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 min-w-0 text-left font-mono text-[var(--accent)] hover:underline cursor-pointer"
                       >
                         {repo.isPrivate && (
                           <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
@@ -959,7 +976,9 @@ export function ProfileView() {
     if (!profile || !profileRef.current) return;
     setExportingPng(true);
     try {
-      const bgCanvas = getCssVar("--bg-canvas", isDarkTheme(settings.theme, settings.customTheme) ? "#0d1117" : "#ffffff");
+      const bgCanvas = chartTokens().bgCanvas;
+      // html-to-image is ~292 kB: load it only when a PNG is actually requested.
+      const { toPng } = await import("html-to-image");
       const dataUrl = await toPng(profileRef.current, {
         pixelRatio: 2,
         backgroundColor: bgCanvas,
@@ -1013,35 +1032,35 @@ export function ProfileView() {
                 className="w-16 h-16 rounded-full border border-[var(--border-default)] object-cover shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 rounded-full border border-[var(--border-default)] bg-[#1f6feb]/20 text-[#58a6ff] flex items-center justify-center text-lg font-semibold shrink-0">
+              <div className="w-16 h-16 rounded-full border border-[var(--border-default)] bg-[var(--accent-solid)]/20 text-[var(--accent)] flex items-center justify-center text-lg font-semibold shrink-0">
                 {getInitials(displayName)}
               </div>
             )}
 
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-semibold truncate">{displayName}</h1>
                 <span className="text-sm text-[var(--text-muted)]">@{profile.login}</span>
-                {profile.provider === "gitlab" && (
-                  <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-[#fc6d26]/20 text-[#fc6d26] border border-[#fc6d26]/40">
+                {profile.provider ==="gitlab" && (
+                  <span className="px-2 py-0.5 text-2xs font-semibold  tracking-wider rounded-full bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] border border-[var(--provider-gitlab)]/40">
                     GitLab
                   </span>
                 )}
                 {profile.isSelf ? (
-                  <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50">
+                  <span className="px-2 py-0.5 text-2xs font-semibold  tracking-wider rounded-full bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50">
                     {t("me")}
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => void setSelfGitHubProfile(profile.id)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded-full border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[#58a6ff] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs rounded-full border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
                   >
                     <Star className="w-3 h-3" /> {t("setAsMyProfile")}
                   </button>
                 )}
                 {profile.hasToken && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-full bg-[#1f6feb]/15 text-[#58a6ff] border border-[#1f6feb]/40">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs font-medium rounded-full bg-[var(--accent-solid)]/15 text-[var(--accent)] border border-[var(--accent-solid)]/40">
                     <KeyRound className="w-2.5 h-2.5" /> {t("tokenConnected")}
                   </span>
                 )}
@@ -1069,7 +1088,7 @@ export function ProfileView() {
                       e.preventDefault();
                       openExternalUrl(blogHref);
                     }}
-                    className="inline-flex items-center gap-1 text-[#58a6ff] hover:underline"
+                    className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
                   >
                     <LinkIcon className="w-3.5 h-3.5" /> {profile.blog}
                   </a>
@@ -1089,18 +1108,18 @@ export function ProfileView() {
                   e.preventDefault();
                   openExternalUrl(profile.htmlUrl);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff]"
+                className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)]"
               >
-                <ExternalLink className="w-3.5 h-3.5" /> {profile.provider === "gitlab" ? "GitLab" : "GitHub"}
+                <ExternalLink className="w-3.5 h-3.5" /> {profile.provider ==="gitlab" ?"GitLab" :"GitHub"}
               </a>
             )}
             {!profile.hasToken && (
-              profile.provider === "gitlab" ? (
+              profile.provider ==="gitlab" ? (
                 <button
                   type="button"
                   disabled={deviceFlowBusy}
                   onClick={() => void startGitLabDeviceFlow()}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#fc6d26] hover:bg-[#e24329] text-white disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 cursor-pointer"
                 >
                   {t("signInWithGitLab")}
                 </button>
@@ -1109,7 +1128,7 @@ export function ProfileView() {
                   type="button"
                   disabled={deviceFlowBusy}
                   onClick={() => void startGitHubDeviceFlow()}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
                 >
                   <GitHubIcon className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
                 </button>
@@ -1121,14 +1140,14 @@ export function ProfileView() {
                 setEditingToken((v) => !v);
                 setTokenDraft("");
               }}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" /> {profile.hasToken ? t("updateToken") : t("connectToken")}
             </button>
             <button
               type="button"
               onClick={() => setWrappedOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#8957e5]/60 bg-[#8957e5]/15 text-[#d2a8ff] hover:bg-[#8957e5]/25 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md border border-[var(--accent)]/50 bg-[var(--accent-quiet)] text-[var(--accent)] hover:bg-[var(--bg-elevated)] cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" /> {t("wrappedBtn")}
             </button>
@@ -1136,7 +1155,7 @@ export function ProfileView() {
               type="button"
               onClick={() => void handleExportPng()}
               disabled={exportingPng}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
             >
               <ImageIcon className="w-3.5 h-3.5" /> {t("exportPng")}
             </button>
@@ -1144,14 +1163,14 @@ export function ProfileView() {
               type="button"
               onClick={() => void syncGitHubProfile(profile.id)}
               disabled={syncing}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} /> {t("refresh")}
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ?"animate-spin" :""}`} /> {t("refresh")}
             </button>
             <button
               type="button"
               onClick={() => void removeGitHubProfile(profile.id)}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] text-[#f85149] hover:border-[#f85149]/70 hover:bg-[#f85149]/10 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] text-[var(--stat-del)] hover:border-[var(--stat-del)]/70 hover:bg-[var(--stat-del)]/10 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" /> {t("remove")}
             </button>
@@ -1161,7 +1180,7 @@ export function ProfileView() {
         {editingToken && (
           <form
             onSubmit={(e) => void handleSaveToken(e)}
-            className="mt-4 pt-3 border-t border-[var(--border-default)] space-y-1.5"
+            className="mt-4 pt-3 border-t border-[var(--border-default)] space-y-1"
           >
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -1177,12 +1196,12 @@ export function ProfileView() {
                 placeholder={profile.provider === "gitlab" ? t("gitlabPatPlaceholder") : t("tokenPlaceholder")}
                 aria-label={profile.provider === "gitlab" ? t("gitlabPatPlaceholder") : t("tokenPlaceholder")}
                 autoFocus
-                className="flex-1 min-w-[200px] text-xs px-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                className="flex-1 min-w-[200px] text-xs px-2 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
               />
               <button
                 type="submit"
                 disabled={savingToken}
-                className="text-xs font-medium px-3 py-1.5 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+                className="text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
               >
                 {t("save")}
               </button>
@@ -1192,13 +1211,13 @@ export function ProfileView() {
                   setEditingToken(false);
                   setTokenDraft("");
                 }}
-                className="text-xs px-3 py-1.5 rounded-md border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                className="text-xs px-3 py-1 rounded-md border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 {t("cancel")}
               </button>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] text-[var(--text-muted)]">{t("tokenHint")}</p>
+              <p className="text-2xs text-[var(--text-muted)]">{t("tokenHint")}</p>
               <button
                 type="button"
                 onClick={() =>
@@ -1209,7 +1228,7 @@ export function ProfileView() {
                     )
                   )
                 }
-                className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] hover:underline shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 text-2xs text-[var(--accent)] hover:underline shrink-0 cursor-pointer"
               >
                 <span>{t("getTokenLink")}</span>
                 <ExternalLink className="w-3 h-3" />
@@ -1222,18 +1241,18 @@ export function ProfileView() {
       {deviceFlow && <DeviceFlowCard />}
 
       {profile.lastError && (
-        <div className="rounded-lg border border-[#f85149]/60 bg-[#f85149]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#f85149]">
+        <div className="rounded-lg border border-[var(--stat-del)]/60 bg-[var(--stat-del)]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--stat-del)]">
           <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{profile.lastError}</span>
           </div>
           {/401|invalid|expired/i.test(profile.lastError) && (
-            profile.provider === "gitlab" ? (
+            profile.provider ==="gitlab" ? (
               <button
                 type="button"
                 disabled={deviceFlowBusy}
                 onClick={() => void startGitLabDeviceFlow()}
-                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[#fc6d26] hover:bg-[#e24329] text-white disabled:opacity-50 shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 shrink-0 cursor-pointer"
               >
                 {t("signInWithGitLab")}
               </button>
@@ -1242,7 +1261,7 @@ export function ProfileView() {
                 type="button"
                 disabled={deviceFlowBusy}
                 onClick={() => void startGitHubDeviceFlow()}
-                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 shrink-0 cursor-pointer"
               >
                 <GitHubIcon className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
               </button>
@@ -1254,31 +1273,31 @@ export function ProfileView() {
       {/* KPI Row */}
       <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("publicRepos")}</div>
+          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">{t("publicRepos")}</div>
           <div className="mt-1 text-xl font-semibold">{formatCount(profile.publicRepos)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("totalStars")}</div>
+          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">{t("totalStars")}</div>
           <div className="mt-1 text-xl font-semibold">{formatCount(detail?.totalStars ?? 0)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("followersFollowing")}</div>
+          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">{t("followersFollowing")}</div>
           <div className="mt-1 text-xl font-semibold">
             {formatCount(profile.followers)} / {formatCount(profile.following)}
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">
             {t("recentCommitsGithub").replace(/GitHub/i, providerLabel)}
           </div>
-          <div className="mt-1 text-xl font-semibold text-[#58a6ff]">{formatCount(detail?.recentCommits ?? 0)}</div>
+          <div className="mt-1 text-xl font-semibold text-[var(--accent)]">{formatCount(detail?.recentCommits ?? 0)}</div>
         </div>
         <div
           className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5"
           title={t("localTrackedCommitsTooltip")}
         >
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
-          <div className="mt-1 text-xl font-semibold text-[#3fb950]">{formatCount(detail?.localCommits ?? 0)}</div>
+          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
+          <div className="mt-1 text-xl font-semibold text-[var(--stat-add)]">{formatCount(detail?.localCommits ?? 0)}</div>
         </div>
       </section>
 
@@ -1289,14 +1308,14 @@ export function ProfileView() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
               {detail && (
-                <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1 text-2xs">
                   <button
                     type="button"
                     onClick={() => handleSelectYear("all")}
                     className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
-                      selectedYear === "all" && !dateFrom && !dateTo
-                        ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
-                        : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      selectedYear ==="all" && !dateFrom && !dateTo
+                        ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)]"
+                        : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     }`}
                   >
                     {t("allYears")}
@@ -1309,8 +1328,8 @@ export function ProfileView() {
                       onClick={() => handleSelectYear(year)}
                       className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
                         selectedYear === year
-                          ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
-                          : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)]"
+                          : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                       }`}
                     >
                       {isPartial ? `${year}*` : year}
@@ -1318,7 +1337,7 @@ export function ProfileView() {
                   ))}
                   {((loadingYearKey === activeYearKey && activeYearKey) ||
                     (loadingRangeKey === activeRangeKey && activeRangeKey)) && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] ml-1">
+                    <span className="inline-flex items-center gap-1 text-2xs text-[var(--accent)] ml-1">
                       <Loader2 className="w-3 h-3 animate-spin" /> {t("loadingYearActivity").replace(/GitHub/i, providerLabel)}
                     </span>
                   )}
@@ -1326,10 +1345,10 @@ export function ProfileView() {
               )}
             </div>
             {detail && detail.activity.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1 text-2xs">
                 <span
                   data-testid="activity-total-pill"
-                  className="px-2 py-0.5 rounded-full border border-[#1f6feb]/50 bg-[#1f6feb]/15 text-[#58a6ff] font-medium"
+                  className="px-2 py-0.5 rounded-full border border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/15 text-[var(--accent)] font-medium"
                 >
                   {plural("commitsCountPlural", filteredActivityTotal)}
                 </span>
@@ -1360,7 +1379,7 @@ export function ProfileView() {
           </div>
 
           {detail && detail.activity.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
+            <div className="flex flex-wrap items-center gap-2 text-2xs text-[var(--text-muted)]">
               <DateRangePicker
                 from={dateFrom}
                 to={dateTo}
@@ -1377,9 +1396,13 @@ export function ProfileView() {
           {filteredActivity.length > 14 && (
             <div className="overflow-x-auto pb-1">
               <div
+                ref={heatRef}
+                role="group"
+                aria-label={t("contributionHeatmapLabel")}
+                onKeyDown={handleHeatKeyDown}
                 data-testid="contribution-heatmap"
                 className="inline-grid grid-flow-col gap-1"
-                style={{ gridTemplateRows: "repeat(7, minmax(0, 1fr))" }}
+                style={{ gridTemplateRows:"repeat(7, minmax(0, 1fr))" }}
                 onMouseLeave={() => setHoveredCell(null)}
               >
                 {contributionStats.weeks.map((week, wIdx) =>
@@ -1388,7 +1411,10 @@ export function ProfileView() {
                       <button
                         type="button"
                         key={`${wIdx}-${dIdx}`}
-                        aria-label={`${cell.date}: ${cell.commits} contributions`}
+                        data-heat-cell={cell.date}
+                        aria-label={`${cell.date}: ${plural("commitsCountPlural", cell.commits)}`}
+                        tabIndex={cell.date === (focusedHeatDate ?? contributionStats.weeks.flat().find(Boolean)?.date) ? 0 : -1}
+                        onFocus={() => setFocusedHeatDate(cell.date)}
                         onMouseEnter={(e) =>
                           setHoveredCell({
                             date: cell.date,
@@ -1408,10 +1434,10 @@ export function ProfileView() {
                         onClick={() => toggleSelectedDay(cell.date)}
                         className={`w-2.5 h-2.5 rounded-[2px] cursor-pointer transition-transform hover:scale-125 ${
                           selectedDay === cell.date
-                            ? "ring-1 ring-[#58a6ff] ring-offset-1 ring-offset-[var(--bg-surface)]"
+                            ?"ring-1 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--bg-surface)]"
                             : ""
                         }`}
-                        style={{ backgroundColor: heatmapCellColor(cell.commits, contributionStats.maxCommits) }}
+                        style={{ backgroundColor: heatCellColor(cell.commits, contributionStats.maxCommits) }}
                       />
                     ) : (
                       <div key={`${wIdx}-${dIdx}`} className="w-2.5 h-2.5" />
@@ -1438,9 +1464,9 @@ export function ProfileView() {
                 type="button"
                 aria-expanded={topReposOpen}
                 onClick={() => setTopReposOpen((v) => !v)}
-                className="w-full flex items-center justify-between gap-2 text-[11px] cursor-pointer hover:text-[#58a6ff]"
+                className="w-full flex items-center justify-between gap-2 text-2xs cursor-pointer hover:text-[var(--accent)]"
               >
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--text-primary)]">
                   {topReposOpen ? (
                     <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                   ) : (
@@ -1453,14 +1479,14 @@ export function ProfileView() {
                 </span>
               </button>
               {topReposOpen && (
-                <div className="flex flex-wrap gap-1.5 mt-2">
+                <div className="flex flex-wrap gap-1 mt-2">
                   {activePeriodData.topRepos.map((repo) => (
                     <div
                       key={repo.fullName}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[11px]"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-2xs"
                     >
                       {repo.isPrivate && <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" />}
-                      <span className="font-mono text-[#58a6ff]">{repo.fullName}</span>
+                      <span className="font-mono text-[var(--accent)]">{repo.fullName}</span>
                       <span className="font-mono text-[var(--text-muted)]">
                         {formatCount(repo.commits)}
                       </span>
@@ -1474,14 +1500,14 @@ export function ProfileView() {
           {selectedDay && (
             <div
               data-testid="selected-day-strip"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#1f6feb]/40 bg-[#1f6feb]/10 px-3 py-2 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--accent-solid)]/40 bg-[var(--accent-solid)]/10 px-3 py-2 text-xs"
             >
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="font-semibold text-[var(--text-primary)]">
                   {formatTooltipDate(selectedDay, locale)}
                 </span>
                 <span className="text-[var(--text-muted)]">·</span>
-                <span className="text-[#58a6ff] font-medium font-mono">
+                <span className="text-[var(--accent)] font-medium font-mono">
                   {plural("commitsCountPlural", selectedDayCommits)}
                 </span>
                 {selectedDayRepos.length > 0 && (
@@ -1491,13 +1517,13 @@ export function ProfileView() {
                       {selectedDayRepos.slice(0, 4).map((r) => (
                         <span
                           key={r.fullName || r.repoName}
-                          className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                          className="font-mono text-2xs px-1 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-default)] text-[var(--text-primary)]"
                         >
                           {r.repoName}
                         </span>
                       ))}
                       {selectedDayRepos.length > 4 && (
-                        <span className="text-[11px] text-[var(--text-muted)]">
+                        <span className="text-2xs text-[var(--text-muted)]">
                           +{selectedDayRepos.length - 4}
                         </span>
                       )}
@@ -1509,7 +1535,7 @@ export function ProfileView() {
                 type="button"
                 aria-label={t("clearSelectedDay")}
                 onClick={() => setSelectedDay(null)}
-                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1518,10 +1544,9 @@ export function ProfileView() {
         </section>
 
         <div className="flex flex-col gap-4">
-          {(selectedYear !== "all" || hasCustomRange) && yearLanguages.length > 0 ? (
+          {(selectedYear !=="all" || hasCustomRange) && yearLanguages.length > 0 ? (
             <>
-              {renderLanguageCard(
-                "period",
+              {renderLanguageCard("period",
                 `${t("languages")} (${activePeriodLabel})`,
                 yearLanguages,
                 (count) => (count === 1 ? t("commitSingular") : t("commitsLower")),
@@ -1555,7 +1580,7 @@ export function ProfileView() {
             <h2 className="text-sm font-semibold mr-1">{t("repositories")}</h2>
             {/* Ownership Filter Pills */}
             <div className="inline-flex items-center rounded-full border border-[var(--border-default)] bg-[var(--bg-canvas)] p-0.5">
-              {(["all", "mine", "other"] as OwnershipFilter[]).map((o) => {
+              {(["all","mine","other"] as OwnershipFilter[]).map((o) => {
                 const active = ownershipFilter === o;
                 const label = o === "all" ? t("all") : o === "mine" ? t("mine") : t("otherRepos");
                 return (
@@ -1563,10 +1588,10 @@ export function ProfileView() {
                     key={o}
                     type="button"
                     onClick={() => setOwnershipFilter(o)}
-                    className={`text-[11px] px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                    className={`text-2xs px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
                       active
-                        ? "bg-[#1f6feb]/20 text-[#58a6ff] font-medium"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        ?"bg-[var(--accent-solid)]/20 text-[var(--accent)] font-medium"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     }`}
                   >
                     {label} ({ownershipCounts[o]})
@@ -1593,10 +1618,10 @@ export function ProfileView() {
                   key={f}
                   type="button"
                   onClick={() => setRepoFilter(f)}
-                  className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                  className={`text-xs px-2 py-1 rounded-full border cursor-pointer ${
                     active
-                      ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
-                      : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)]"
+                      : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                   }`}
                 >
                   {label} ({filterCounts[f]})
@@ -1608,7 +1633,7 @@ export function ProfileView() {
               <button
                 type="button"
                 onClick={() => setSelectedLanguage(null)}
-                className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border border-[#1f6feb] bg-[#1f6feb]/15 text-[#58a6ff] cursor-pointer hover:bg-[#1f6feb]/25"
+                className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full border border-[var(--accent-solid)] bg-[var(--accent-solid)]/15 text-[var(--accent)] cursor-pointer hover:bg-[var(--accent-solid-hover)]/25"
               >
                 <span>{selectedLanguage}</span>
                 <X className="w-3 h-3" />
@@ -1621,7 +1646,7 @@ export function ProfileView() {
               aria-label={t("sortBy")}
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as RepoSort)}
-              className="text-xs px-2 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+              className="text-xs px-2 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
             >
               <option value="stars">{t("sortStars")}</option>
               <option value="pushed">{t("sortPushed")}</option>
@@ -1630,13 +1655,13 @@ export function ProfileView() {
             </select>
 
             <div className="relative w-52">
-              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder={t("filterReposPlaceholder")}
-                className="w-full text-xs pl-8 pr-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                className="w-full text-xs pl-8 pr-2 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -1659,7 +1684,7 @@ export function ProfileView() {
                           e.preventDefault();
                           openExternalUrl(r.htmlUrl);
                         }}
-                        className="text-sm font-medium text-[#58a6ff] hover:underline truncate"
+                        className="text-sm font-medium text-[var(--accent)] hover:underline truncate"
                       >
                         {r.fullName || r.repoName}
                       </a>
@@ -1667,12 +1692,12 @@ export function ProfileView() {
                       <span className="text-sm font-medium truncate">{r.fullName || r.repoName}</span>
                     )}
                     {r.isPrivate && (
-                      <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1 text-2xs px-1 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
                         <Lock className="w-2.5 h-2.5" /> {t("privateBadge")}
                       </span>
                     )}
                     {r.isFork && (
-                      <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1 text-2xs px-1 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
                         <GitFork className="w-2.5 h-2.5" /> {t("forkBadge")}
                       </span>
                     )}
@@ -1680,7 +1705,7 @@ export function ProfileView() {
 
                   {r.description && <p className="text-xs text-[var(--text-muted)] line-clamp-2">{r.description}</p>}
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--text-muted)]">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-[var(--text-muted)]">
                     {r.language && <span>{r.language}</span>}
                     <span className="inline-flex items-center gap-1">
                       <Star className="w-3 h-3" /> {formatCount(r.stars)}
@@ -1697,7 +1722,7 @@ export function ProfileView() {
                     <button
                       type="button"
                       onClick={() => selectOnlyRepo(r.trackedRepoId!)}
-                      className="text-xs font-medium px-3 py-1.5 rounded-md border border-[#238636]/70 bg-[#238636]/20 text-[#3fb950] hover:bg-[#238636]/30 cursor-pointer"
+                      className="text-xs font-medium px-3 py-1 rounded-md border border-[var(--accent-solid)]/70 bg-[var(--accent-solid)]/20 text-[var(--stat-add)] hover:bg-[var(--accent-solid-hover)]/30 cursor-pointer"
                     >
                       {t("tracked")} ({r.localCommits})
                     </button>
@@ -1711,7 +1736,7 @@ export function ProfileView() {
                         onClick={() =>
                           setTrackMenuRepoUrl((prev) => (prev === r.cloneUrl ? null : r.cloneUrl))
                         }
-                        className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60 cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-60 cursor-pointer"
                       >
                         {trackingRepoUrl === r.cloneUrl ? t("trackingBtn") : t("track")}
                         {trackingRepoUrl !== r.cloneUrl && <ChevronDown className="w-3 h-3 opacity-80" />}
@@ -1720,18 +1745,18 @@ export function ProfileView() {
                       {trackMenuRepoUrl === r.cloneUrl && (
                         <div
                           role="menu"
-                          className="absolute right-0 mt-1.5 w-64 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl p-1 z-30 space-y-0.5"
+                          className="absolute right-0 mt-1 w-64 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl p-1 z-30 space-y-0.5"
                         >
                           <button
                             type="button"
                             role="menuitem"
                             onClick={() => void handleTrackRepo(r, "full")}
-                            className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                            className="w-full text-left px-2 py-2 rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
                           >
                             <div className="text-xs font-medium text-[var(--text-primary)]">
                               {t("trackFullTitle")}
                             </div>
-                            <div className="text-[10px] text-[var(--text-muted)] leading-snug mt-0.5">
+                            <div className="text-2xs text-[var(--text-muted)] leading-snug mt-0.5">
                               {t("trackFullDesc")}
                             </div>
                           </button>
@@ -1739,12 +1764,12 @@ export function ProfileView() {
                             type="button"
                             role="menuitem"
                             onClick={() => void handleTrackRepo(r, "commits_only")}
-                            className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                            className="w-full text-left px-2 py-2 rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
                           >
                             <div className="text-xs font-medium text-[var(--text-primary)]">
                               {t("trackCommitsOnlyTitle")}
                             </div>
-                            <div className="text-[10px] text-[var(--text-muted)] leading-snug mt-0.5">
+                            <div className="text-2xs text-[var(--text-muted)] leading-snug mt-0.5">
                               {t("trackCommitsOnlyDesc")}
                             </div>
                           </button>
@@ -1762,7 +1787,7 @@ export function ProfileView() {
       {hoveredCell && (
         <div
           role="tooltip"
-          className="fixed z-50 pointer-events-none max-w-[260px] rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-2 text-[11px] shadow-lg"
+          className="fixed z-50 pointer-events-none max-w-[260px] rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-2 text-2xs shadow-lg"
           style={{
             left: Math.min(
               typeof window !== "undefined" ? window.innerWidth - 270 : hoveredCell.x + 12,
@@ -1778,34 +1803,38 @@ export function ProfileView() {
             {hoveredCell.commits === 1 ? t("contributionSingular") : t("contributionsLower")}
           </div>
           {hoveredCellRepos.length > 0 && (
-            <div className="mt-1.5 pt-1 border-t border-[var(--border-default)] space-y-0.5">
+            <div className="mt-1 pt-1 border-t border-[var(--border-default)] space-y-0.5">
               {hoveredCellRepos.slice(0, 4).map((r) => (
-                <div key={r.fullName || r.repoName} className="font-mono text-[10px] text-[#58a6ff] truncate">
+                <div key={r.fullName || r.repoName} className="font-mono text-2xs text-[var(--accent)] truncate">
                   {r.repoName}
                 </div>
               ))}
               {hoveredCellRepos.length > 4 && (
-                <div className="text-[10px] text-[var(--text-muted)]">+{hoveredCellRepos.length - 4} {t("moreCount")}</div>
+                <div className="text-2xs text-[var(--text-muted)]">+{hoveredCellRepos.length - 4} {t("moreCount")}</div>
               )}
             </div>
           )}
         </div>
       )}
 
-      <WrappedModal
-        open={wrappedOpen}
-        onClose={() => setWrappedOpen(false)}
-        profile={profile}
-        year={wrappedYear}
-        prevYear={prevYear}
-        prevYearTotal={prevYearTotal}
-        activity={wrappedActivity}
-        repos={detail?.repos ?? []}
-        topRepos={wrappedYearData?.topRepos}
-        totalContributions={wrappedTotal}
-        longestStreak={wrappedContributionStats.longestStreak}
-        languages={languages.items}
-      />
+      {wrappedOpen && (
+        <Suspense fallback={null}>
+          <WrappedModal
+            open={wrappedOpen}
+            onClose={() => setWrappedOpen(false)}
+            profile={profile}
+            year={wrappedYear}
+            prevYear={prevYear}
+            prevYearTotal={prevYearTotal}
+            activity={wrappedActivity}
+            repos={detail?.repos ?? []}
+            topRepos={wrappedYearData?.topRepos}
+            totalContributions={wrappedTotal}
+            longestStreak={wrappedContributionStats.longestStreak}
+            languages={languages.items}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

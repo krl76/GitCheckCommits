@@ -21,8 +21,8 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold flex items-center gap-1.5">
-            <Keyboard className="w-4 h-4 text-[var(--accent-bar)]" />
+          <h2 className="text-sm font-semibold flex items-center gap-1">
+            <Keyboard className="w-4 h-4 text-[var(--accent)]" />
             {t("shortcutsTitle")}
           </h2>
           <button type="button" onClick={onClose} aria-label={t("close")} className="p-1 rounded hover:bg-[var(--bg-elevated)]">
@@ -33,7 +33,7 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
           {SHORTCUTS.map((item) => (
             <div key={item.label} className="flex items-center justify-between gap-3 px-3 py-2">
               <span>{t(item.label)}</span>
-              <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] font-mono text-[11px]">
+              <kbd className="px-1 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] font-mono text-2xs">
                 {item.keys}
               </kbd>
             </div>

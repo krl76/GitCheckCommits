@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Loader2, Lock, Search, X } from "lucide-react";
+import { InlineError } from "../common/InlineError";
 import { api } from "../../api/client";
 import type { CloneMode, GitHubProfileDetail, GitHubProfileRepo, RemoteRepoPreview } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
@@ -259,7 +260,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                 onClick={() => setPickerOpen((v) => !v)}
                 className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-elevated)]/60 cursor-pointer"
               >
-                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                <span className="inline-flex items-center gap-1 font-medium text-[var(--text-primary)]">
                   {pickerOpen ? (
                     <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                   ) : (
@@ -267,8 +268,8 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                   )}
                   {t("pickFromProfiles")}
                 </span>
-                <span className="text-[10px] text-[var(--text-muted)]">
-                  {profiles.length} {t(profiles.length === 1 ? "profileSingular" : "profilePlural")}
+                <span className="text-2xs text-[var(--text-muted)]">
+                  {profiles.length} {t(profiles.length === 1 ?"profileSingular" :"profilePlural")}
                 </span>
               </button>
               {pickerOpen && (
@@ -280,15 +281,15 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                       value={pickerQuery}
                       onChange={(e) => setPickerQuery(e.target.value)}
                       placeholder={t("filterProfileReposPlaceholder")}
-                      className="w-full pl-6 pr-2 py-1 text-[11px] rounded bg-[var(--bg-surface)] border border-[var(--border-default)]"
+                      className="w-full pl-6 pr-2 py-1 text-2xs rounded bg-[var(--bg-surface)] border border-[var(--border-default)]"
                     />
                   </div>
                   {loadingProfiles && pickerRepos.length === 0 ? (
-                    <div className="py-3 flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                    <div className="py-3 flex items-center justify-center gap-1 text-2xs text-[var(--text-muted)]">
                       <Loader2 className="w-3 h-3 animate-spin" /> {t("loadingRepositories")}
                     </div>
                   ) : pickerRepos.length === 0 ? (
-                    <div className="py-2 text-center text-[11px] text-[var(--text-muted)]">
+                    <div className="py-2 text-center text-2xs text-[var(--text-muted)]">
                       {t("noMatchingRepositories")}
                     </div>
                   ) : (
@@ -307,22 +308,22 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                               setError("");
                               setPickerOpen(false);
                             }}
-                            className={`w-full px-2 py-1.5 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            className={`w-full px-2 py-1 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                               isPicked
-                                ? "bg-[#1f6feb]/15 text-[#58a6ff]"
+                                ?"bg-[var(--accent-solid)]/15 text-[var(--accent)]"
                                 : "hover:bg-[var(--bg-elevated)]/70"
                             }`}
                           >
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1">
                                 {repo.isPrivate && (
                                   <Lock className="w-2.5 h-2.5 text-[var(--text-muted)] shrink-0" />
                                 )}
                                 <span className="font-medium truncate">{repo.fullName || repo.repoName}</span>
                               </div>
-                              <div className="text-[10px] text-[var(--text-muted)] truncate">
+                              <div className="text-2xs text-[var(--text-muted)] truncate">
                                 {provider} • @{login}
-                                {repo.language ? ` • ${repo.language}` : ""}
+                                {repo.language ? ` • ${repo.language}` :""}
                               </div>
                             </div>
                           </button>
@@ -343,7 +344,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                   type="button"
                   disabled={checking || busy}
                   onClick={() => void runProbe(url, token)}
-                  className="text-[11px] text-[#58a6ff] hover:underline disabled:opacity-50"
+                  className="text-2xs text-[var(--accent)] hover:underline disabled:opacity-50"
                 >
                   {checking ? t("checkingAccess") : t("checkAccess")}
                 </button>
@@ -362,32 +363,36 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                 setError("");
               }}
               placeholder={t("repoUrlPlaceholder")}
-              className="w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "add-remote-error" : undefined}
+              className={`w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border ${
+                error ? "border-[var(--stat-del)]" : "border-[var(--border-default)]"
+              }`}
             />
           </div>
 
           {usingPickedProfile && !checking && !activePreview && (
-            <div className="rounded-md border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-2.5 py-2 flex items-center gap-2 text-[11px] text-[#58a6ff]">
+            <div className="rounded-md border border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/10 px-2 py-2 flex items-center gap-2 text-2xs text-[var(--accent)]">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
-                Selected from {pickedProfile?.provider === "gitlab" ? "GitLab" : "GitHub"} (@{pickedProfile?.login}) — saved token will be reused if private.
+                Selected from {pickedProfile?.provider ==="gitlab" ?"GitLab" :"GitHub"} (@{pickedProfile?.login}) — saved token will be reused if private.
               </span>
             </div>
           )}
 
           {(checking || activePreview) && (
             <div
-              className={`rounded-md border p-2.5 flex items-center gap-3 ${
+              className={`rounded-md border p-2 flex items-center gap-3 ${
                 checking
-                  ? "border-[var(--border-default)] bg-[var(--bg-canvas)]"
+                  ?"border-[var(--border-default)] bg-[var(--bg-canvas)]"
                   : activePreview?.reachable
-                    ? "border-[#238636]/60 bg-[#238636]/10"
-                    : "border-[#f85149]/60 bg-[#f85149]/10"
+                    ? "border-[var(--accent-solid)]/60 bg-[var(--accent-solid)]/10"
+                    : "border-[var(--stat-del)]/60 bg-[var(--stat-del)]/10"
               }`}
             >
               {checking ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-[#58a6ff] shrink-0" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)] shrink-0" />
                   <span className="text-[var(--text-muted)]">Checking repository and access...</span>
                 </>
               ) : activePreview?.reachable ? (
@@ -402,14 +407,14 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                     <div className="font-semibold text-[var(--text-primary)] truncate">
                       {name.trim() || activePreview.name || activePreview.sanitizedUrl}
                     </div>
-                    <div className="text-[11px] text-[var(--text-muted)] truncate">
+                    <div className="text-2xs text-[var(--text-muted)] truncate">
                       {activePreview.ownerName ? `${activePreview.ownerName}/${activePreview.name}` : activePreview.sanitizedUrl}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#3fb950]">
+                    <div className="mt-0.5 flex items-center gap-1 text-2xs text-[var(--stat-add)]">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         Accessible
-                        {activePreview.defaultBranch ? ` • ${activePreview.defaultBranch}` : ""}
+                        {activePreview.defaultBranch ? ` • ${activePreview.defaultBranch}` :""}
                         {activePreview.branchCount > 0
                           ? ` • ${activePreview.branchCount} ${activePreview.branchCount === 1 ? "branch" : "branches"}`
                           : " • empty repo"}
@@ -419,11 +424,11 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                 </>
               ) : (
                 <>
-                  <AlertCircle className="w-4 h-4 text-[#f85149] shrink-0" />
+                  <AlertCircle className="w-4 h-4 text-[var(--stat-del)] shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium text-[#f85149]">Repository not found or access denied</div>
-                    <div className="text-[11px] text-[var(--text-muted)] break-words mt-0.5">
-                      {activePreview?.error || "Verify the URL or provide a Personal Access Token below."}
+                    <div className="font-medium text-[var(--stat-del)]">Repository not found or access denied</div>
+                    <div className="text-2xs text-[var(--text-muted)] break-words mt-0.5">
+                      {activePreview?.error ||"Verify the URL or provide a Personal Access Token below."}
                     </div>
                   </div>
                 </>
@@ -456,48 +461,48 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
           </div>
 
           <div>
-            <label className="block mb-1.5 text-[var(--text-muted)]">{t("syncModeLabel")}</label>
+            <label className="block mb-1 text-[var(--text-muted)]">{t("syncModeLabel")}</label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setCloneMode("full")}
-                className={`text-left p-2.5 rounded-md border transition-colors ${
-                  cloneMode === "full"
-                    ? "border-[#1f6feb] bg-[#1f6feb]/15"
+                className={`text-left p-2 rounded-md border transition-colors ${
+                  cloneMode ==="full"
+                    ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/15"
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]/60"
                 }`}
               >
                 <div className="font-semibold text-[var(--text-primary)]">{t("fullAnalyticsTitle")}</div>
-                <div className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                <div className="text-2xs text-[var(--text-muted)] mt-0.5 leading-snug">
                   {t("fullAnalyticsDesc")}
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => setCloneMode("commits_only")}
-                className={`text-left p-2.5 rounded-md border transition-colors ${
-                  cloneMode === "commits_only"
-                    ? "border-[#1f6feb] bg-[#1f6feb]/15"
+                className={`text-left p-2 rounded-md border transition-colors ${
+                  cloneMode ==="commits_only"
+                    ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/15"
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]/60"
                 }`}
               >
                 <div className="font-semibold text-[var(--text-primary)]">{t("commitsOnlyTitle")}</div>
-                <div className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                <div className="text-2xs text-[var(--text-muted)] mt-0.5 leading-snug">
                   {t("commitsOnlyDesc")}
                 </div>
               </button>
             </div>
           </div>
 
-          {error && <div className="text-[#f85149] break-words">{error}</div>}
+          {error && <InlineError id="add-remote-error">{error}</InlineError>}
         </div>
 
         <div className="flex justify-end gap-2 text-xs">
-          <button type="button" onClick={onClose} className="px-3 py-1.5 rounded border border-[var(--border-default)]">
+          <button type="button" onClick={onClose} className="px-3 py-1 rounded border border-[var(--border-default)]">
             {t("cancel")}
           </button>
-          <button type="submit" disabled={busy} className="px-3 py-1.5 rounded bg-[#238636] text-white font-medium disabled:opacity-50">
-            {busy ? t("adding") : cloneMode === "commits_only" ? t("addAndIndexCommits") : t("cloneAndIndex")}
+          <button type="submit" disabled={busy} className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50">
+            {busy ? t("adding") : cloneMode ==="commits_only" ? t("addAndIndexCommits") : t("cloneAndIndex")}
           </button>
         </div>
       </form>

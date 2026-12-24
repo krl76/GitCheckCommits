@@ -217,8 +217,7 @@ export function DateRangePicker({
     }
   };
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleClear = () => {
     setDraftFrom("");
     setHoverDate("");
     onChange("", "");
@@ -231,44 +230,42 @@ export function DateRangePicker({
 
   return (
     <div ref={rootRef} className="relative inline-flex items-center">
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[#58a6ff] transition-colors cursor-pointer whitespace-nowrap"
-      >
-        <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-        <span className={hasValue ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"}>
-          {triggerText}
-        </span>
+      {/*
+        The clear control used to be a <span role="button"> nested inside the
+        trigger <button>: invalid HTML with two tab stops and unreliable
+        click/focus behaviour. Trigger and clear are now siblings inside a
+        non-interactive wrapper that carries the visual chrome.
+      */}
+      <div className="inline-flex items-center rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] transition-colors">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex items-center gap-1 text-2xs px-2 py-1 rounded-md text-[var(--text-primary)] cursor-pointer whitespace-nowrap"
+        >
+          <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+          <span className={hasValue ?"text-[var(--text-primary)]" :"text-[var(--text-muted)]"}>
+            {triggerText}
+          </span>
+        </button>
         {hasValue && (
-          <span
-            role="button"
-            tabIndex={0}
+          <button
+            type="button"
             aria-label={t("clearLabel")}
             onClick={handleClear}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                e.stopPropagation();
-                setDraftFrom("");
-                setHoverDate("");
-                onChange("", "");
-              }
-            }}
-            className="ml-0.5 p-0.5 rounded hover:bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="mr-1 ml-0.5 p-0.5 rounded hover:bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="w-3 h-3" />
-          </span>
+          </button>
         )}
-      </button>
+      </div>
 
       {open && (
         <div
           role="dialog"
           aria-label={t("selectDateRange")}
-          className="absolute left-0 top-full mt-1.5 z-50 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col sm:flex-row"
+          className="absolute left-0 top-full mt-1 z-50 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col sm:flex-row"
         >
           {/* Presets column */}
           <div className="flex sm:flex-col gap-1 p-2 border-b sm:border-b-0 sm:border-r border-[var(--border-default)] bg-[var(--bg-canvas)]/40 sm:w-32 shrink-0 overflow-x-auto">
@@ -284,7 +281,7 @@ export function DateRangePicker({
                 key={p.id}
                 type="button"
                 onClick={() => applyPreset(p.id)}
-                className="text-left text-[11px] px-2.5 py-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap cursor-pointer"
+                className="text-left text-2xs px-2 py-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap cursor-pointer"
               >
                 {p.label}
               </button>
@@ -292,7 +289,7 @@ export function DateRangePicker({
           </div>
 
           {/* Calendar grid */}
-          <div className="p-3 w-[252px] shrink-0 space-y-2.5">
+          <div className="p-3 w-[252px] shrink-0 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -319,7 +316,7 @@ export function DateRangePicker({
               {weekdayLabels.map((lbl, idx) => (
                 <div
                   key={`${lbl}-${idx}`}
-                  className="text-[10px] font-medium text-[var(--text-muted)] py-0.5 capitalize"
+                  className="text-2xs font-medium text-[var(--text-muted)] py-0.5 capitalize"
                 >
                   {lbl}
                 </div>
@@ -354,13 +351,13 @@ export function DateRangePicker({
                       if (draftFrom && !disabled) setHoverDate(cell.iso);
                     }}
                     onClick={() => handleDayClick(cell.iso)}
-                    className={`h-7 w-7 mx-auto rounded-md text-[11px] tabular-nums transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    className={`h-7 w-7 mx-auto rounded-md text-2xs tabular-nums transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                       isSelected
-                        ? "bg-[#1f6feb] text-white font-semibold"
+                        ? "bg-[var(--accent-solid)] text-[var(--accent-fg)] font-semibold"
                         : isInRange
-                        ? "bg-[#1f6feb]/15 text-[var(--text-primary)]"
+                        ? "bg-[var(--accent-solid)]/15 text-[var(--text-primary)]"
                         : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                    } ${isToday && !isSelected ? "ring-1 ring-[#1f6feb]/60" : ""}`}
+                    } ${isToday && !isSelected ? "ring-1 ring-[var(--accent-solid)]/60" : ""}`}
                   >
                     {cell.day}
                   </button>
@@ -369,7 +366,7 @@ export function DateRangePicker({
             </div>
 
             <div className="pt-2 border-t border-[var(--border-default)] flex items-center justify-between">
-              <span className="text-[10px] text-[var(--text-muted)] truncate">
+              <span className="text-2xs text-[var(--text-muted)] truncate">
                 {draftFrom
                   ? `${formatTriggerDate(draftFrom, locale)} → …`
                   : hasValue
@@ -384,7 +381,7 @@ export function DateRangePicker({
                   onChange("", "");
                   setOpen(false);
                 }}
-                className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-0.5 rounded hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                className="text-2xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-0.5 rounded hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
               >
                 {t("clearLabel")}
               </button>

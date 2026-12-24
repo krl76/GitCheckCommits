@@ -1,15 +1,14 @@
 import { useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { EChartsOption } from "echarts";
 import { RefreshCw } from "lucide-react";
 import type { GitHubProfileRepo } from "../../api/types";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
+import { categoryColor, categoryPalette, chartTokens } from "../../utils/tokens";
 import { formatCount, getInitials } from "../../utils/format";
-import { isDarkTheme } from "../../utils/themes";
 import { EChartBox } from "../charts/EChartBox";
 import { prefersReducedMotion } from "../../utils/motion";
-
-const COMPARE_COLORS = ["#58a6ff", "#3fb950", "#d2a8ff", "#f0883e", "#f85149", "#79c0ff"];
 
 function getTopLanguage(repos: GitHubProfileRepo[]): string {
   const counts = new Map<string, number>();
@@ -39,7 +38,17 @@ export function ProfileCompareView() {
     settings,
     syncGitHubProfile,
     selectOnlyProfile,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      profiles: s.profiles,
+      selectedProfileIds: s.selectedProfileIds,
+      profileDetails: s.profileDetails,
+      syncingProfileIds: s.syncingProfileIds,
+      settings: s.settings,
+      syncGitHubProfile: s.syncGitHubProfile,
+      selectOnlyProfile: s.selectOnlyProfile,
+    }))
+  );
 
   const selectedProfiles = useMemo(
     () =>
@@ -60,18 +69,18 @@ export function ProfileCompareView() {
       }
     }
     const days = Array.from(daySet).sort((a, b) => a.localeCompare(b));
-    const isDark = isDarkTheme(settings.theme, settings.customTheme);
-    const textMuted = isDark ? "#8b949e" : "#57606a";
-    const borderCol = isDark ? "#30363d" : "#d0d7de";
+    const tokens = chartTokens();
+    const textMuted = tokens.textMuted;
+    const borderCol = tokens.borderDefault;
 
     return {
-      color: COMPARE_COLORS,
+      color: categoryPalette(),
       animationDuration: prefersReducedMotion() ? 0 : 220,
       tooltip: {
         trigger: "axis",
-        backgroundColor: isDark ? "#161b22" : "#ffffff",
+        backgroundColor: tokens.bgSurface,
         borderColor: borderCol,
-        textStyle: { color: isDark ? "#c9d1d9" : "#24292f", fontSize: 12 },
+        textStyle: { color: tokens.textPrimary, fontSize: 12 },
       },
       legend: {
         top: 0,
@@ -95,7 +104,7 @@ export function ProfileCompareView() {
         for (const a of profileDetails[p.id]?.activity ?? []) {
           byDay.set(a.dayBucket, a.commits);
         }
-        const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
+        const color = categoryColor(idx);
         return {
           name: `@${p.login}`,
           type: "line",
@@ -144,9 +153,9 @@ export function ProfileCompareView() {
           type="button"
           onClick={handleSyncAll}
           disabled={anySyncing}
-          className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs px-3 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${anySyncing ? "animate-spin" : ""}`} /> {t("syncAll")}
+          <RefreshCw className={`w-3.5 h-3.5 ${anySyncing ?"animate-spin" :""}`} /> {t("syncAll")}
         </button>
       </section>
 
@@ -158,7 +167,7 @@ export function ProfileCompareView() {
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {selectedProfiles.map((p, idx) => {
           const detail = profileDetails[p.id];
-          const color = COMPARE_COLORS[idx % COMPARE_COLORS.length];
+          const color = categoryColor(idx);
           const topLang = getTopLanguage(detail?.repos ?? []);
           return (
             <div
@@ -176,20 +185,20 @@ export function ProfileCompareView() {
                       className="w-10 h-10 rounded-full border border-[var(--border-default)] object-cover shrink-0"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-full border border-[var(--border-default)] bg-[#1f6feb]/20 text-[#58a6ff] flex items-center justify-center text-xs font-semibold shrink-0">
+                    <div className="w-10 h-10 rounded-full border border-[var(--border-default)] bg-[var(--accent-solid)]/20 text-[var(--accent)] flex items-center justify-center text-xs font-semibold shrink-0">
                       {getInitials(p.displayName || p.login)}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <span className="text-sm font-semibold truncate">@{p.login}</span>
-                      {p.provider === "gitlab" && (
-                        <span className="px-1 py-0.2 text-[9px] font-semibold uppercase rounded bg-[#fc6d26]/20 text-[#fc6d26] border border-[#fc6d26]/40 shrink-0">
+                      {p.provider ==="gitlab" && (
+                        <span className="px-1 py-0.5 text-2xs font-semibold  rounded bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] border border-[var(--provider-gitlab)]/40 shrink-0">
                           GL
                         </span>
                       )}
                       {p.isSelf && (
-                        <span className="px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded-full bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50">
+                        <span className="px-1 py-0.5 text-2xs font-semibold  tracking-wider rounded-full bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50">
                           {t("me")}
                         </span>
                       )}
@@ -202,37 +211,37 @@ export function ProfileCompareView() {
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">{t("publicRepos")}</div>
+                    <div className="text-2xs text-[var(--text-muted)]">{t("publicRepos")}</div>
                     <div className="font-semibold text-sm">{formatCount(p.publicRepos)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">{t("totalStars")}</div>
+                    <div className="text-2xs text-[var(--text-muted)]">{t("totalStars")}</div>
                     <div className="font-semibold text-sm">{formatCount(detail?.totalStars ?? 0)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">{t("forks")}</div>
+                    <div className="text-2xs text-[var(--text-muted)]">{t("forks")}</div>
                     <div className="font-semibold text-sm">{formatCount(detail?.totalForks ?? 0)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">{t("followersFollowing")}</div>
+                    <div className="text-2xs text-[var(--text-muted)]">{t("followersFollowing")}</div>
                     <div className="font-semibold text-sm">
                       {formatCount(p.followers)} / {formatCount(p.following)}
                     </div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">
+                    <div className="text-2xs text-[var(--text-muted)]">
                       {t("recentCommitsGithub").replace(
                         /GitHub/i,
-                        p.provider === "gitlab" ? "GitLab" : "GitHub"
+                        p.provider ==="gitlab" ?"GitLab" :"GitHub"
                       )}
                     </div>
-                    <div className="font-semibold text-sm text-[#58a6ff]">
+                    <div className="font-semibold text-sm text-[var(--accent)]">
                       {formatCount(detail?.recentCommits ?? 0)}
                     </div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
-                    <div className="font-semibold text-sm text-[#3fb950]">
+                    <div className="text-2xs text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
+                    <div className="font-semibold text-sm text-[var(--stat-add)]">
                       {formatCount(detail?.localCommits ?? 0)}
                     </div>
                   </div>
@@ -247,7 +256,7 @@ export function ProfileCompareView() {
               <button
                 type="button"
                 onClick={() => selectOnlyProfile(p.id)}
-                className="w-full text-xs font-medium py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] cursor-pointer"
+                className="w-full text-xs font-medium py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] cursor-pointer"
               >
                 {t("viewProfile")}
               </button>

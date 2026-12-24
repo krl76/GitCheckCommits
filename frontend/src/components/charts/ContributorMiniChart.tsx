@@ -1,16 +1,23 @@
 import { useMemo } from "react";
 import type { MetricType, TimeBucket } from "../../api/types";
+import { translate } from "../../i18n";
 import { formatCount, formatShortDate } from "../../utils/format";
+
+function metricLabel(language: string | undefined, metric: MetricType): string {
+  if (metric === "additions") return translate(language, "colorAdditions");
+  if (metric === "deletions") return translate(language, "colorDeletions");
+  return translate(language, "commitsColumn");
+}
 
 interface Props {
   buckets: TimeBucket[];
   series: number[];
   sharedMaxY: number;
   metric: MetricType;
-  isDark: boolean;
+  language: string | undefined;
 }
 
-export function ContributorMiniChart({ buckets, series, sharedMaxY, metric, isDark }: Props) {
+export function ContributorMiniChart({ buckets, series, sharedMaxY, metric, language }: Props) {
   const bars = useMemo(() => {
     const max = Math.max(1, sharedMaxY);
     const width = 300;
@@ -26,11 +33,11 @@ export function ContributorMiniChart({ buckets, series, sharedMaxY, metric, isDa
     });
   }, [buckets, series, sharedMaxY]);
 
-  const color = isDark ? "#1f6feb" : "#0969da";
+  const color = "var(--accent)";
 
   return (
     <div className="w-full h-[150px]">
-      <svg viewBox="0 0 300 100" preserveAspectRatio="none" className="w-full h-full" role="img" aria-label={metric}>
+      <svg viewBox="0 0 300 100" preserveAspectRatio="none" className="w-full h-full" role="img" aria-label={metricLabel(language, metric)}>
         {bars.map((bar, i) => (
           <rect key={i} x={bar.x} y={bar.y} width={bar.width} height={bar.height} fill={color} rx={0.8}>
             {bar.timestamp !== undefined && (

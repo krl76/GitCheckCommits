@@ -1,4 +1,20 @@
-import { toPng } from "html-to-image";
+/*
+  html-to-image is ~292 kB (it bundles the whole DOM-to-SVG serializer) and is
+  only needed when the user actually exports a PNG, so it is pulled in on
+  demand instead of sitting in the entry chunk.
+*/
+import { chartTokens } from "./tokens";
+
+type ToPng = typeof import("html-to-image")["toPng"];
+
+let toPngPromise: Promise<ToPng> | null = null;
+
+function loadToPng(): Promise<ToPng> {
+  if (!toPngPromise) {
+    toPngPromise = import("html-to-image").then((mod) => mod.toPng);
+  }
+  return toPngPromise;
+}
 
 const TRANSPARENT_PIXEL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -16,9 +32,9 @@ export function formatExportError(err: unknown): string {
  * Captures an HTML element to a PNG data URL with CORS-safe image fallback
  * and automatic 1x fallback if 2x rendering exceeds WebKit canvas limits.
  */
-export async function captureElementToPng(element: HTMLElement, isDark: boolean): Promise<string> {
+export async function captureElementToPng(element: HTMLElement): Promise<string> {
   const themeBg = getComputedStyle(element).getPropertyValue("--bg-canvas").trim();
-  const backgroundColor = themeBg || (isDark ? "#0d1117" : "#ffffff");
+  const backgroundColor = themeBg || chartTokens().bgCanvas;
   const baseOptions = {
     backgroundColor,
     skipFonts: true,
@@ -28,6 +44,7 @@ export async function captureElementToPng(element: HTMLElement, isDark: boolean)
 
   const maxDim = Math.max(element.clientWidth, element.clientHeight, 1);
   const preferredRatio = maxDim * 2 > 16000 ? 1 : 2;
+  const toPng = await loadToPng();
 
   try {
     const dataUrl = await toPng(element, { ...baseOptions, pixelRatio: preferredRatio });

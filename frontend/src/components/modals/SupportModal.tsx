@@ -45,8 +45,8 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold flex items-center gap-1.5">
-              <Heart className="w-4 h-4 text-[#f778ba]" />
+            <h2 className="text-sm font-semibold flex items-center gap-1">
+              <Heart className="w-4 h-4 text-[var(--accent)]" />
               {t("supportTitle")}
             </h2>
             <p className="text-[var(--text-muted)] leading-relaxed">{t("supportDesc")}</p>
@@ -69,21 +69,21 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
             e.preventDefault();
             openExternalUrl(GITHUB_REPO_URL);
           }}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-[var(--accent-bar)] hover:bg-[var(--accent-bar-hover)] text-white font-medium transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] font-medium transition-colors"
         >
           <Star className="w-4 h-4 fill-current" />
           <span>{t("starOnGitHub")}</span>
           <ExternalLink className="w-3.5 h-3.5 opacity-80" />
         </a>
 
-        <div className="pt-3 border-t border-[var(--border-default)] space-y-2.5">
-          <div className="text-[11px] font-medium text-[var(--text-muted)]">{t("donateHint")}</div>
+        <div className="pt-3 border-t border-[var(--border-default)] space-y-2">
+          <div className="text-2xs font-medium text-[var(--text-muted)]">{t("donateHint")}</div>
           {WALLETS.map((wallet) => {
             const isCopied = copiedId === wallet.id;
             return (
               <div
                 key={wallet.id}
-                className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2.5 space-y-1"
+                className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2 space-y-1"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-[var(--text-primary)]">{wallet.label}</span>
@@ -91,7 +91,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
                     type="button"
                     onClick={() => void handleCopy(wallet.id, wallet.address)}
                     aria-label={`${t("copyAddress")} ${wallet.label}`}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-2xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
                   >
                     {isCopied ? (
                       <>
@@ -106,7 +106,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
                     )}
                   </button>
                 </div>
-                <div className="font-mono text-[11px] text-[var(--text-muted)] break-all select-all">
+                <div className="font-mono text-2xs text-[var(--text-muted)] break-all select-all">
                   {wallet.address}
                 </div>
               </div>
@@ -118,7 +118,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
+            className="px-3 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
           >
             {t("close")}
           </button>

@@ -71,7 +71,7 @@ describe("ExportModal", () => {
     expect(toPngMock).toHaveBeenCalledWith(
       dashboardEl,
       expect.objectContaining({
-        backgroundColor: "#0d1117",
+        backgroundColor: "#0c0d0e",
         skipFonts: true,
         pixelRatio: 2,
         imagePlaceholder: expect.stringMatching(/^data:image\/png;base64,/),

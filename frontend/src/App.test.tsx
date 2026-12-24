@@ -241,10 +241,39 @@ describe("ContributorDrawer", () => {
       useAppStore.setState({ activeAuthorKey: "bob@example.com" });
     });
     expect(await screen.findByText("Bob")).toBeTruthy();
-    expect(screen.getByPlaceholderText("Search commit message or SHA...")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Search commit message or SHA…")).toBeTruthy();
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(useAppStore.getState().activeAuthorKey).toBeNull();
+  });
+
+  it("exposes the drawer as a modal dialog named by the contributor", async () => {
+    vi.mocked(api.getContributorDetail).mockResolvedValue({
+      summary: {
+        key: "alice@example.com",
+        groupId: 0,
+        rank: 1,
+        displayName: "Alice",
+        primaryEmail: "alice@example.com",
+        avatarColor: "#1f6feb",
+        commits: 5,
+        additions: 100,
+        deletions: 20,
+        series: [],
+        repoBreakdown: [],
+      },
+      commits: [],
+      topDirectories: [],
+      topFiles: [],
+      languages: [],
+    });
+
+    useAppStore.setState({ activeAuthorKey: "alice@example.com" });
+    render(<ContributorDrawer />);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(await screen.findByRole("heading", { name: "Alice" })).toBeTruthy();
   });
 
   it("surfaces fetch errors in the drawer and toast", async () => {
@@ -363,7 +392,7 @@ describe("ContributorDrawer", () => {
 
       expect(screen.getByText("Initial commit")).toBeTruthy();
 
-      const inputEl = screen.getByPlaceholderText("Search commit message or SHA...") as HTMLInputElement;
+      const inputEl = screen.getByPlaceholderText("Search commit message or SHA…") as HTMLInputElement;
       inputEl.focus();
       expect(document.activeElement).toBe(inputEl);
 
@@ -387,8 +416,8 @@ describe("ContributorDrawer", () => {
       );
 
       // Input stays mounted and focused while loading is active
-      expect(screen.getByText("Loading...")).toBeTruthy();
-      expect(screen.getByPlaceholderText("Search commit message or SHA...")).toBe(inputEl);
+      expect(screen.getByText("Loading…")).toBeTruthy();
+      expect(screen.getByPlaceholderText("Search commit message or SHA…")).toBe(inputEl);
       expect(document.activeElement).toBe(inputEl);
 
       await act(async () => {
@@ -396,9 +425,9 @@ describe("ContributorDrawer", () => {
         await Promise.resolve();
       });
 
-      expect(screen.queryByText("Loading...")).toBeNull();
+      expect(screen.queryByText("Loading…")).toBeNull();
       expect(screen.getByText("Fix search focus bug")).toBeTruthy();
-      expect(screen.getByPlaceholderText("Search commit message or SHA...")).toBe(inputEl);
+      expect(screen.getByPlaceholderText("Search commit message or SHA…")).toBe(inputEl);
       expect(document.activeElement).toBe(inputEl);
     } finally {
       vi.useRealTimers();

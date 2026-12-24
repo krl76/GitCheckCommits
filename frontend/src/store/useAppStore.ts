@@ -27,7 +27,7 @@ import { computePeriodBounds } from "../utils/format";
 import { translate, type TranslationKey } from "../i18n";
 import { applyThemeToDocument } from "../utils/themes";
 
-interface AppStoreState {
+export interface AppStoreState {
   gitStatus: GitStatus | null;
   settings: AppSettings;
   viewMode: ViewMode;
@@ -141,6 +141,47 @@ function clearSearchDebounce() {
   }
 }
 
+/*
+  git --progress prints one line per object and the Go backend forwards every
+  line as its own sync:progress event (internal/gitexec/runner.go ->
+  app.go -> api/client.ts). Writing each one to the store means one React
+  render per line of git output. Coalesce them: the first event of a window is
+  applied immediately (so the UI reacts at once), the rest are batched and
+  flushed at most ~10 times per second, and terminal stages flush synchronously
+  so the progress bar can never stick at a stale value.
+*/
+const SYNC_PROGRESS_FLUSH_MS = 100;
+const pendingSyncProgress = new Map<number, SyncProgress>();
+let syncProgressFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let lastSyncProgressFlushAt = 0;
+
+function isTerminalSyncStage(stage: string): boolean {
+  return stage === "done" || stage === "error" || stage === "cancelled";
+}
+
+/**
+ * Pure query builder: lets components derive a stable fingerprint of the
+ * analytics query straight from the store state inside a selector, instead of
+ * calling buildQuery() (which needs get()) during render.
+ */
+export function buildAnalyticsQuery(s: AppStoreState): AnalyticsQuery {
+  return {
+    repoIds: s.selectedRepoIds,
+    branchMode: s.branchMode,
+    branchName: s.branchName,
+    excludeMerges: s.excludeMerges,
+    fromUnix: s.fromUnix,
+    toUnix: s.toUnix,
+    metric: s.metric,
+    granularity: s.granularity,
+    noiseFilterEnabled: s.noiseFilterEnabled,
+    hideNoiseOnlyCommits: s.hideNoiseOnlyCommits,
+    searchAuthor: s.searchAuthor,
+    timezoneMode: s.settings.timezoneMode === "author" ? "author" : "utc",
+    firstParent: s.firstParent,
+  };
+}
+
 export const useAppStore = create<AppStoreState>((set, get) => {
   const tr = (key: TranslationKey, vars?: Record<string, string | number>): string => {
     let msg = translate(get().settings.language, key);
@@ -227,24 +268,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   installingUpdate: false,
   updateDismissed: false,
 
-  buildQuery: () => {
-    const s = get();
-    return {
-      repoIds: s.selectedRepoIds,
-      branchMode: s.branchMode,
-      branchName: s.branchName,
-      excludeMerges: s.excludeMerges,
-      fromUnix: s.fromUnix,
-      toUnix: s.toUnix,
-      metric: s.metric,
-      granularity: s.granularity,
-      noiseFilterEnabled: s.noiseFilterEnabled,
-      hideNoiseOnlyCommits: s.hideNoiseOnlyCommits,
-      searchAuthor: s.searchAuthor,
-      timezoneMode: s.settings.timezoneMode === "author" ? "author" : "utc",
-      firstParent: s.firstParent,
-    };
-  },
+  buildQuery: () => buildAnalyticsQuery(get()),
 
   applyTheme: (theme, customTheme) => {
     applyThemeToDocument(theme, customTheme ?? get().settings.customTheme);
@@ -880,8 +904,33 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   setToast: (toast) => set({ toast }),
 
   handleSyncProgress: (p) => {
-    set((state) => ({ syncProgress: { ...state.syncProgress, [p.repoId]: p } }));
-    if (p.stage === "done" || p.stage === "error" || p.stage === "cancelled") {
+    const flushSyncProgress = () => {
+      if (syncProgressFlushTimer !== null) {
+        clearTimeout(syncProgressFlushTimer);
+        syncProgressFlushTimer = null;
+      }
+      lastSyncProgressFlushAt = Date.now();
+      if (pendingSyncProgress.size === 0) return;
+      const patch: Record<number, SyncProgress> = {};
+      for (const [repoId, progress] of pendingSyncProgress) {
+        patch[repoId] = progress;
+      }
+      pendingSyncProgress.clear();
+      set((state) => ({ syncProgress: { ...state.syncProgress, ...patch } }));
+    };
+
+    pendingSyncProgress.set(p.repoId, p);
+    const terminal = isTerminalSyncStage(p.stage);
+    const sinceLastFlush = Date.now() - lastSyncProgressFlushAt;
+
+    if (terminal || sinceLastFlush >= SYNC_PROGRESS_FLUSH_MS) {
+      flushSyncProgress();
+    } else if (syncProgressFlushTimer === null) {
+      // Trailing edge: guarantees the last buffered state always lands.
+      syncProgressFlushTimer = setTimeout(flushSyncProgress, SYNC_PROGRESS_FLUSH_MS - sinceLastFlush);
+    }
+
+    if (terminal) {
       void get()
         .refreshRepos()
         .then(() => get().refreshDashboard())
