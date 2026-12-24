@@ -168,7 +168,7 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 		}
 	}
 
-	pushed := c.prefetchPushCommits(ctx, base, tok, rawEvents)
+	pushed := c.prefetchPushCommits(ctx, base, tok, rawEvents, c.authorMatcher(ctx, base, tok, rawUser, isAuthedSelf))
 	out.Activity, _, _ = aggregateEventsWithResolver(rawEvents, 0, func(ev glEvent) ([]glPushCommit, bool) {
 		commits, ok := pushed[pushCacheKey(ev)]
 		return commits, ok
@@ -186,7 +186,7 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, usernam
 	base := c.resolveBaseURL(baseURL)
 	tok := strings.TrimSpace(token)
 
-	rawUser, _, err := c.resolveUser(ctx, base, username, tok)
+	rawUser, isAuthedSelf, err := c.resolveUser(ctx, base, username, tok)
 	if err != nil {
 		return out, err
 	}
@@ -214,7 +214,7 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, usernam
 		}
 	}
 
-	pushed := c.prefetchPushCommits(ctx, base, tok, allEvents)
+	pushed := c.prefetchPushCommits(ctx, base, tok, allEvents, c.authorMatcher(ctx, base, tok, rawUser, isAuthedSelf))
 
 	var projectCommits map[int64]int
 	out.Activity, out.Total, projectCommits = aggregateEventsWithResolver(allEvents, year, func(ev glEvent) ([]glPushCommit, bool) {
@@ -408,6 +408,10 @@ const maxCreatedBranchCommits = 50
 // maxComparePages bounds how many 100-commit pages one push may pull (4000 commits).
 const maxComparePages = 40
 
+// compareTimeout is the per-request budget for a compare call: it may carry a
+// whole branch history, so it gets more than the default 15 s.
+const compareTimeout = 90 * time.Second
+
 // pushCacheKey identifies the commit range a push event stands for.
 func pushCacheKey(ev glEvent) string {
 	if ev.PushData == nil || ev.ProjectID <= 0 {
@@ -431,7 +435,11 @@ func pushCacheKey(ev glEvent) string {
 
 // prefetchPushCommits resolves every push event's commits concurrently, once
 // per distinct range.
-func (c *Client) prefetchPushCommits(ctx context.Context, base, token string, events []glEvent) map[string][]glPushCommit {
+func (c *Client) prefetchPushCommits(ctx context.Context, base, token string, events []glEvent, matchers ...func(glPushCommit) bool) map[string][]glPushCommit {
+	var keep func(glPushCommit) bool
+	if len(matchers) > 0 {
+		keep = matchers[0]
+	}
 	jobs := make(map[string]glEvent)
 	for _, ev := range events {
 		if key := pushCacheKey(ev); key != "" {
@@ -452,6 +460,15 @@ func (c *Client) prefetchPushCommits(ctx context.Context, base, token string, ev
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			if commits, ok := c.resolvePushCommits(ctx, base, token, ev); ok {
+				if keep != nil {
+					own := make([]glPushCommit, 0, len(commits))
+					for _, cm := range commits {
+						if keep(cm) {
+							own = append(own, cm)
+						}
+					}
+					commits = own
+				}
 				mu.Lock()
 				results[key] = commits
 				mu.Unlock()
@@ -496,7 +513,17 @@ func (c *Client) resolvePushCommits(ctx context.Context, base, token string, ev 
 
 // compareCommits lists the commits between two revisions (compare API).
 func (c *Client) compareCommits(ctx context.Context, base, token string, projectID int64, from, to string) ([]glPushCommit, bool) {
+	// A merge of a long-lived branch can span thousands of commits (3 MB of
+	// JSON, ~20 s). The default 15 s timeout cut that off and the push fell
+	// back to its commit_count — the very spike this resolver exists to kill.
+	slow := *c
+	if hc := c.httpClient(); hc != nil {
+		cp := *hc
+		cp.Timeout = compareTimeout
+		slow.HTTPClient = &cp
+	}
 	out := make([]glPushCommit, 0, 32)
+	seen := make(map[string]struct{}, 64)
 	for page := 1; page <= maxComparePages; page++ {
 		path := fmt.Sprintf(
 			"/api/v4/projects/%d/repository/compare?from=%s&to=%s&straight=true&per_page=%d&page=%d",
@@ -505,15 +532,32 @@ func (c *Client) compareCommits(ctx context.Context, base, token string, project
 		var resp struct {
 			Commits []glPushCommit `json:"commits"`
 		}
-		status, err := c.getJSON(ctx, base, path, token, &resp)
+		status, err := slow.getJSON(ctx, base, path, token, &resp)
 		if err != nil || status != http.StatusOK {
 			if page == 1 {
 				return nil, false
 			}
 			break
 		}
-		out = append(out, resp.Commits...)
-		if len(resp.Commits) < eventsPerPage {
+		// A server that ignores page returns the whole range again on every
+		// request: stop as soon as a page brings nothing new instead of
+		// asking maxComparePages times for the same 900 commits.
+		added := 0
+		for _, cm := range resp.Commits {
+			sha := strings.TrimSpace(cm.ID)
+			if sha == "" {
+				out = append(out, cm)
+				added++
+				continue
+			}
+			if _, dup := seen[sha]; dup {
+				continue
+			}
+			seen[sha] = struct{}{}
+			out = append(out, cm)
+			added++
+		}
+		if added == 0 || len(resp.Commits) < eventsPerPage {
 			break
 		}
 	}
@@ -721,4 +765,49 @@ type glPushData struct {
 type glPushCommit struct {
 	ID           string `json:"id"`
 	AuthoredDate string `json:"authored_date"`
+	AuthorEmail  string `json:"author_email"`
+	AuthorName   string `json:"author_name"`
+}
+
+/*
+ * authorMatcher decides whether a pushed commit belongs to the profile owner.
+ * A merge of dev into a feature branch carries the whole team's history, so
+ * without this filter one afternoon of merges counted as hundreds of the
+ * owner's commits. Emails are the exact key; the name/username match is the
+ * fallback when the token cannot list the user's emails. An empty matcher
+ * means "cannot tell" and keeps every commit rather than zeroing the chart.
+ */
+func (c *Client) authorMatcher(ctx context.Context, base, token string, user glUser, isAuthedSelf bool) func(glPushCommit) bool {
+	emails := map[string]struct{}{}
+	if isAuthedSelf {
+		var list []struct {
+			Email string `json:"email"`
+		}
+		if status, err := c.getJSON(ctx, base, "/api/v4/user/emails", token, &list); err == nil && status == http.StatusOK {
+			for _, e := range list {
+				if mail := strings.ToLower(strings.TrimSpace(e.Email)); mail != "" {
+					emails[mail] = struct{}{}
+				}
+			}
+		}
+	}
+	name := strings.ToLower(strings.TrimSpace(user.Name))
+	login := strings.ToLower(strings.TrimSpace(user.Username))
+	if len(emails) == 0 && name == "" && login == "" {
+		return nil
+	}
+	return func(cm glPushCommit) bool {
+		if mail := strings.ToLower(strings.TrimSpace(cm.AuthorEmail)); mail != "" && len(emails) > 0 {
+			if _, ok := emails[mail]; ok {
+				return true
+			}
+			// a known email list that does not contain this one is decisive
+			// only when the name also fails to match
+		}
+		author := strings.ToLower(strings.TrimSpace(cm.AuthorName))
+		if author == "" {
+			return false
+		}
+		return (name != "" && author == name) || (login != "" && author == login)
+	}
 }

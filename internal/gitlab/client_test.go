@@ -669,7 +669,9 @@ func TestFetchContributionsResolvesPushCommitsByAuthorDate(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v4/user":
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": 42, "username": "alice"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 42, "username": "alice", "name": "Alice A"})
+		case "/api/v4/user/emails":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"email": "alice@example.com"}})
 		case "/api/v4/users/42/events":
 			if r.URL.Query().Get("page") == "1" {
 				_ = json.NewEncoder(w).Encode([]map[string]any{
@@ -700,9 +702,10 @@ func TestFetchContributionsResolvesPushCommitsByAuthorDate(t *testing.T) {
 			compareQueries = append(compareQueries, r.URL.RawQuery)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"commits": []map[string]any{
-					{"id": "c1", "authored_date": "2026-06-28T09:00:00+03:00"},
-					{"id": "c2", "authored_date": "2026-06-29T09:00:00+03:00"},
-					{"id": "c3", "authored_date": "2026-06-30T09:00:00+03:00"},
+					{"id": "c1", "authored_date": "2026-06-28T09:00:00+03:00", "author_email": "alice@example.com", "author_name": "Alice A"},
+					{"id": "c2", "authored_date": "2026-06-29T09:00:00+03:00", "author_email": "alice@example.com", "author_name": "Alice A"},
+					{"id": "c3", "authored_date": "2026-06-30T09:00:00+03:00", "author_email": "alice@example.com", "author_name": "Alice A"},
+					{"id": "c4", "authored_date": "2026-06-30T10:00:00+03:00", "author_email": "bob@example.com", "author_name": "Bob B"},
 				},
 			})
 		default:
