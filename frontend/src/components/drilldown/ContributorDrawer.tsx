@@ -11,6 +11,8 @@ import { AuthorAvatar } from "../common/AuthorAvatar";
 import { LanguageChart } from "../charts/LanguageChart";
 import * as Dialog from "@radix-ui/react-dialog";
 
+const DRAWER_TABS = ["commits", "files", "languages"] as const;
+
 export function ContributorDrawer() {
   const t = useT();
   const plural = usePlural();
@@ -158,10 +160,37 @@ export function ContributorDrawer() {
             </button>
           </div>
 
-          <div className="px-4 border-b border-[var(--border-default)] flex gap-4 text-xs">
-            {(["commits","files","languages"] as const).map((tabKey) => (
+          {/*
+            Tabs are a real tablist: arrow keys move between them, the selected
+            one is the only stop in the tab order, and the panel is labelled by
+            its tab. Without this the three buttons were just buttons.
+          */}
+          <div
+            role="tablist"
+            aria-label={detail ? detail.summary.displayName : undefined}
+            className="px-4 border-b border-[var(--border-default)] flex gap-4 text-xs"
+            onKeyDown={(e) => {
+              const idx = DRAWER_TABS.indexOf(tab);
+              let next = -1;
+              if (e.key === "ArrowRight") next = (idx + 1) % DRAWER_TABS.length;
+              else if (e.key === "ArrowLeft") next = (idx - 1 + DRAWER_TABS.length) % DRAWER_TABS.length;
+              else if (e.key === "Home") next = 0;
+              else if (e.key === "End") next = DRAWER_TABS.length - 1;
+              if (next < 0) return;
+              e.preventDefault();
+              setTab(DRAWER_TABS[next]);
+              e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+            }}
+          >
+            {DRAWER_TABS.map((tabKey) => (
               <button
                 key={tabKey}
+                type="button"
+                role="tab"
+                id={`drawer-tab-${tabKey}`}
+                aria-selected={tab === tabKey}
+                aria-controls={`drawer-panel-${tabKey}`}
+                tabIndex={tab === tabKey ? 0 : -1}
                 onClick={() => setTab(tabKey)}
                 className={`py-2 border-b-2 font-medium ${
                   tab === tabKey ?"border-[var(--accent-solid)] text-[var(--text-primary)]" :"border-transparent text-[var(--text-muted)]"
@@ -172,7 +201,13 @@ export function ContributorDrawer() {
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div
+            role="tabpanel"
+            id={`drawer-panel-${tab}`}
+            aria-labelledby={`drawer-tab-${tab}`}
+            tabIndex={-1}
+            className="flex-1 overflow-y-auto p-4 space-y-4"
+          >
             {tab ==="commits" && (
               <div className="relative">
                 <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-[var(--text-muted)]" />
@@ -193,24 +228,35 @@ export function ContributorDrawer() {
               <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-md">
                 {detail.commits.map((c) => {
                     const key = `${c.repoId}:${c.sha}`;
+                    /* ids cannot contain ":", and the sha is hex so this stays unique */
+                    const domKey = `commit-${c.repoId}-${c.sha}`;
                     const isOpen = !!expanded[key];
                     return (
                       <div key={key} className="p-2 text-xs cv-row">
-                        <div
+                        {/*
+                          The disclosure is a button, not a div with onClick: it
+                          is reachable with Tab, announced as collapsed/expanded
+                          and opens with Enter or Space.
+                        */}
+                        <button
+                          type="button"
+                          id={`${domKey}-toggle`}
                           onClick={() => setExpanded((e) => ({ ...e, [key]: !e[key] }))}
-                          className="flex items-start justify-between gap-2 cursor-pointer"
+                          aria-expanded={isOpen}
+                          aria-controls={`${domKey}-files`}
+                          className="w-full text-left flex items-start justify-between gap-2 cursor-pointer"
                         >
-                          <div className="flex items-start gap-1 min-w-0">
+                          <span className="flex items-start gap-1 min-w-0">
                             {isOpen ? <ChevronDown className="w-3.5 h-3.5 mt-0.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 mt-0.5 shrink-0" />}
-                            <div className="min-w-0">
-                              <div className="font-medium break-words">{c.subject}</div>
-                              <div className="text-2xs text-[var(--text-muted)] mt-0.5 flex flex-wrap gap-2">
+                            <span className="min-w-0">
+                              <span className="block font-medium break-words">{c.subject}</span>
+                              <span className="text-2xs text-[var(--text-muted)] mt-0.5 flex flex-wrap gap-2">
                                 <span className="font-mono">{c.shortSha}</span>
                                 <span>{c.repoName}</span>
                                 <span>{formatShortDate(c.authoredAt)}</span>
-                              </div>
-                            </div>
-                          </div>
+                              </span>
+                            </span>
+                          </span>
                           {!commitsOnly && (
                             c.isMerge && !excludeMerges ? (
                               <span
@@ -220,16 +266,21 @@ export function ContributorDrawer() {
                                 {t("merge")}
                               </span>
                             ) : (
-                              <div className="flex gap-2 shrink-0 font-mono">
+                              <span className="flex gap-2 shrink-0 font-mono">
                                 <span className="text-[var(--stat-add)]">+{c.additions}</span>
                                 <span className="text-[var(--stat-del)]">-{c.deletions}</span>
-                              </div>
+                              </span>
                             )
                           )}
-                        </div>
+                        </button>
 
                         {isOpen && (
-                          <div className="mt-2 ml-5 space-y-1 border-t border-[var(--border-default)] pt-2">
+                          <div
+                            id={`${domKey}-files`}
+                            role="region"
+                            aria-labelledby={`${domKey}-toggle`}
+                            className="mt-2 ml-5 space-y-1 border-t border-[var(--border-default)] pt-2"
+                          >
                             {c.files.length === 0 ? (
                               <div className="text-2xs text-[var(--text-muted)]">
                                 {commitsOnly ? t("filesNotDownloadedCommitsOnly") : c.isMerge ? t("mergeStatsHint") : t("noFileChangesRecorded")}

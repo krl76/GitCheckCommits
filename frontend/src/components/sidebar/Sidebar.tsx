@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, memo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   ChevronDown,
@@ -102,25 +102,66 @@ export const Sidebar = memo(function Sidebar({
     | { kind: "group"; groupId: number; x: number; y: number }
     | null
   >(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuOpenerRef = useRef<HTMLElement | null>(null);
+
+  // The menu is opened by right-click or by the ContextMenu / Shift+F10 keys.
+  // Either way remember what had focus so Escape and Tab can give it back.
+  const openContextMenu = useCallback(
+    (
+      menu: { kind: "repo"; repoId: number; x: number; y: number } | { kind: "group"; groupId: number; x: number; y: number },
+      opener: Element
+    ) => {
+      menuOpenerRef.current = opener.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement)
+        : (opener as HTMLElement);
+      setContextMenu(menu);
+    },
+    []
+  );
+
+  const closeContextMenu = useCallback((restoreFocus: boolean) => {
+    setContextMenu(null);
+    if (restoreFocus) menuOpenerRef.current?.focus?.();
+  }, []);
 
   useEffect(() => {
     if (!contextMenu) return;
+    const items = () =>
+      menuRef.current ? Array.from(menuRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]')) : [];
+    items()[0]?.focus();
     const close = (e: Event) => {
       if (e.target instanceof Element && e.target.closest("[data-sidebar-menu]")) return;
-      setContextMenu(null);
+      closeContextMenu(false);
     };
+    const onBlur = () => closeContextMenu(false);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setContextMenu(null);
+      if (e.key === "Escape" || e.key === "Tab") {
+        e.preventDefault();
+        closeContextMenu(true);
+        return;
+      }
+      const list = items();
+      if (list.length === 0) return;
+      const idx = list.indexOf(document.activeElement as HTMLElement);
+      let next = -1;
+      if (e.key === "ArrowDown") next = (idx + 1) % list.length;
+      else if (e.key === "ArrowUp") next = (idx - 1 + list.length) % list.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = list.length - 1;
+      if (next < 0) return;
+      e.preventDefault();
+      list[next].focus();
     };
     window.addEventListener("pointerdown", close);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("blur", close);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("pointerdown", close);
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("blur", close);
+      window.removeEventListener("blur", onBlur);
     };
-  }, [contextMenu]);
+  }, [contextMenu, closeContextMenu]);
 
   // Sidebar repo search & quick filter state
   const [repoSearch, setRepoSearch] = useState("");
@@ -405,7 +446,13 @@ export const Sidebar = memo(function Sidebar({
         data-testid={`repo-row-${r.id}`}
         onContextMenu={(e) => {
           e.preventDefault();
-          setContextMenu({ kind: "repo", repoId: r.id, x: e.clientX, y: e.clientY });
+          openContextMenu({ kind: "repo", repoId: r.id, x: e.clientX, y: e.clientY }, e.currentTarget);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          openContextMenu({ kind: "repo", repoId: r.id, x: rect.left + 24, y: rect.bottom - 4 }, e.currentTarget);
         }}
         draggable
         onDragStart={(e) => {
@@ -850,7 +897,13 @@ export const Sidebar = memo(function Sidebar({
                 data-testid={`group-header-${g.id}`}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setContextMenu({ kind: "group", groupId: g.id, x: e.clientX, y: e.clientY });
+                  openContextMenu({ kind: "group", groupId: g.id, x: e.clientX, y: e.clientY }, e.currentTarget);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  openContextMenu({ kind: "group", groupId: g.id, x: rect.left + 24, y: rect.bottom - 4 }, e.currentTarget);
                 }}
                 draggable={renamingGroupId !== g.id}
                 onDragStart={(e) => {
@@ -1319,14 +1372,17 @@ export const Sidebar = memo(function Sidebar({
         const top = Math.max(8, Math.min(contextMenu.y, maxY));
         const itemClass = "w-full text-left px-3 py-1 text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-2";
         const run = (action: () => void) => {
-          setContextMenu(null);
+          closeContextMenu(true);
           action();
         };
         return (
           <div
+            ref={menuRef}
             role="menu"
+            aria-label={menuRepos ? menuRepos.name : menuGroup?.name}
             data-testid="sidebar-context-menu"
             data-sidebar-menu
+            tabIndex={-1}
             onPointerDown={(e) => e.stopPropagation()}
             className="fixed z-50 w-44 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-lg py-1"
             style={{ left, top }}

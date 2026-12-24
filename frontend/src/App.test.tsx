@@ -214,7 +214,17 @@ describe("ContributorDrawer", () => {
     render(<ContributorDrawer />);
 
     expect(await screen.findByText("Alice")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Files & Directories" }));
+    // Tabs are a tablist: the panel is labelled by the selected tab, and only
+    // the selected tab is a stop in the tab order.
+    const commitsTab = screen.getByRole("tab", { name: "Commits" });
+    expect(commitsTab.getAttribute("aria-selected")).toBe("true");
+    expect(commitsTab.getAttribute("tabindex")).toBe("0");
+    expect(screen.getByRole("tab", { name: "Files & Directories" }).getAttribute("tabindex")).toBe("-1");
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(commitsTab.id);
+    // ArrowRight moves selection and focus together.
+    fireEvent.keyDown(screen.getByRole("tablist"), { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "Files & Directories" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel").getAttribute("id")).toBe("drawer-panel-files");
     expect(screen.getByText("Top Directories")).toBeTruthy();
 
     vi.mocked(api.getContributorDetail).mockResolvedValueOnce({
@@ -274,6 +284,57 @@ describe("ContributorDrawer", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(await screen.findByRole("heading", { name: "Alice" })).toBeTruthy();
+  });
+
+  it("expands a commit through a real disclosure button", async () => {
+    vi.mocked(api.getContributorDetail).mockResolvedValue({
+      summary: {
+        key: "alice@example.com",
+        groupId: 0,
+        rank: 1,
+        displayName: "Alice",
+        primaryEmail: "alice@example.com",
+        avatarColor: "#1f6feb",
+        commits: 5,
+        additions: 100,
+        deletions: 20,
+        series: [],
+        repoBreakdown: [],
+      },
+      commits: [
+        {
+          repoId: 1,
+          sha: "abcdef1234567890",
+          shortSha: "abcdef1",
+          subject: "Add ledger reconciliation",
+          repoName: "payments-api",
+          authoredAt: 1700000000,
+          additions: 120,
+          deletions: 30,
+          isMerge: false,
+          files: [{ filePath: "src/ledger.go", extension: ".go", additions: 100, deletions: 20, isBinary: false, isNoisy: false }],
+        },
+      ],
+      topDirectories: [],
+      topFiles: [],
+      languages: [],
+    });
+
+    useAppStore.setState({ activeAuthorKey: "alice@example.com" });
+    render(<ContributorDrawer />);
+
+    const toggle = await screen.findByRole("button", { name: /Add ledger reconciliation/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const region = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(region?.getAttribute("role")).toBe("region");
+    expect(region?.getAttribute("aria-labelledby")).toBe(toggle.id);
+    expect(region?.textContent).toContain("src/ledger.go");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("surfaces fetch errors in the drawer and toast", async () => {

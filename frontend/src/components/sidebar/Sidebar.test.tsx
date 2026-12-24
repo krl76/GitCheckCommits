@@ -532,4 +532,37 @@ describe("Sidebar", () => {
 
     expect(api.openRepoLocation).toHaveBeenCalledWith(7);
   });
+
+  it("opens the repo context menu from the keyboard, moves with arrows and returns focus on Escape", () => {
+    useAppStore.setState({ repos: [makeRemoteRepo()], selectedRepoIds: [7] });
+    render(
+      <Sidebar
+        onOpenAddRemote={vi.fn()}
+        onOpenAliases={vi.fn()}
+        onOpenNoise={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />
+    );
+
+    const row = screen.getByTestId("repo-row-7");
+    const opener = row.querySelector("button") as HTMLButtonElement;
+    opener.focus();
+
+    // Shift+F10 / the ContextMenu key is how a keyboard user reaches this menu.
+    fireEvent.keyDown(row, { key: "ContextMenu" });
+
+    const menu = screen.getByTestId("sidebar-context-menu");
+    expect(menu.getAttribute("role")).toBe("menu");
+    expect(menu.getAttribute("aria-label")).toBe("private-repo");
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "View details" }));
+
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Sync" }));
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "View details" }));
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("sidebar-context-menu")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
 });
