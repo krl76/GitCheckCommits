@@ -397,6 +397,9 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     try {
       const dashboard = await api.getDashboard(q);
       if (reqId !== dashboardRequestId) return;
+      /* a 200 with a null body is a backend bug, not an empty dataset: it used
+         to render as a blank page with no message and no retry */
+      if (!dashboard) throw new Error("empty dashboard response");
       set({ dashboard, loadingDashboard: false, dashboardError: null });
     } catch (err) {
       if (reqId !== dashboardRequestId) return;
