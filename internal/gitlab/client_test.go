@@ -734,3 +734,33 @@ func TestFetchContributionsResolvesPushCommitsByAuthorDate(t *testing.T) {
 		t.Fatalf("Total = %d, want 3", payload.Total)
 	}
 }
+
+func TestAggregateEventsSkipsHugeUnresolvedPushes(t *testing.T) {
+	events := []glEvent{
+		{
+			ActionName: "pushed to",
+			ProjectID:  5,
+			CreatedAt:  "2026-03-10T10:00:00Z",
+			PushData:   &glPushData{Action: "pushed", RefType: "branch", Ref: "feature", CommitFrom: "a", CommitTo: "b", CommitCount: 3591},
+		},
+		{
+			ActionName: "pushed to",
+			ProjectID:  5,
+			CreatedAt:  "2026-03-11T10:00:00Z",
+			PushData:   &glPushData{Action: "pushed", RefType: "branch", Ref: "main", CommitFrom: "c", CommitTo: "d", CommitCount: 4},
+		},
+	}
+	// a resolver is present but resolves nothing: a merge of history must not
+	// land on its push date as one 3591-commit spike, a small push still counts
+	activity, total, _ := aggregateEventsWithResolver(events, 0, func(glEvent) ([]glPushCommit, bool) { return nil, false })
+	got := map[string]int{}
+	for _, day := range activity {
+		got[day.DayBucket] = day.Commits
+	}
+	if _, ok := got["2026-03-10"]; ok {
+		t.Fatalf("huge unresolved push was counted: %v", got)
+	}
+	if got["2026-03-11"] != 4 || total != 4 {
+		t.Fatalf("activity = %v total = %d, want 4 on 2026-03-11", got, total)
+	}
+}

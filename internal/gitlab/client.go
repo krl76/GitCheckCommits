@@ -412,6 +412,19 @@ const maxComparePages = 40
 // whole branch history, so it gets more than the default 15 s.
 const compareTimeout = 90 * time.Second
 
+// A busy self-hosted instance answers 500/504 or drops the connection when
+// several big compares run at once; without a retry the push fell back to its
+// commit_count and drew a spike. 404/401/403 are answers, not accidents.
+const (
+	compareAttempts  = 3
+	compareRetryWait = 2 * time.Second
+)
+
+// maxUnresolvedPushCommits: a push this large that cannot be resolved is a
+// merge of history that is already counted on its authoring days, so it is
+// skipped instead of being dumped on the push date as one fake spike.
+const maxUnresolvedPushCommits = 100
+
 // pushCacheKey identifies the commit range a push event stands for.
 func pushCacheKey(ev glEvent) string {
 	if ev.PushData == nil || ev.ProjectID <= 0 {
@@ -528,7 +541,20 @@ func (c *Client) compareCommits(ctx context.Context, base, token string, project
 		var resp struct {
 			Commits []glPushCommit `json:"commits"`
 		}
-		status, err := slow.getJSON(ctx, base, path, token, &resp)
+		var status int
+		var err error
+		for attempt := 0; attempt < compareAttempts; attempt++ {
+			status, err = slow.getJSON(ctx, base, path, token, &resp)
+			if err == nil && status == http.StatusOK {
+				break
+			}
+			if status == http.StatusNotFound || status == http.StatusUnauthorized || status == http.StatusForbidden {
+				break
+			}
+			if attempt < compareAttempts-1 {
+				time.Sleep(time.Duration(attempt+1) * compareRetryWait)
+			}
+		}
 		if err != nil || status != http.StatusOK {
 			if page == 1 {
 				return nil, false
@@ -663,6 +689,9 @@ func aggregateEventsWithResolver(events []glEvent, filterYear int, resolve func(
 			commits := 0
 			if ev.PushData != nil {
 				commits = ev.PushData.CommitCount
+			}
+			if resolve != nil && commits > maxUnresolvedPushCommits {
+				continue
 			}
 			if commits == 0 {
 				commits = 1
