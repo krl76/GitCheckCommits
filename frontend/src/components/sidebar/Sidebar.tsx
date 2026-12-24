@@ -496,8 +496,8 @@ export const Sidebar = memo(function Sidebar({
           clearDragState();
           void moveRepos(containerGroupId, nextOrder);
         }}
-        className={`relative group rounded-md px-2 py-1 border ${
-          checked ?"border-[var(--accent-solid)]/70 bg-[var(--accent-solid)]/10" :"border-transparent hover:bg-[var(--bg-elevated)]/60"
+        className={`relative group rounded-md pl-1 pr-1 py-1 ${
+          checked ? "bg-[var(--accent-solid)]/15" : "hover:bg-[var(--bg-elevated)]"
         } ${isDragging ? "opacity-50" : ""}`}
       >
         {dropEdge === "before" && (
@@ -507,7 +507,7 @@ export const Sidebar = memo(function Sidebar({
           <div className="pointer-events-none absolute -bottom-0.5 left-1 right-1 h-0.5 bg-[var(--accent)] rounded-full" />
         )}
         <div className="flex items-center gap-2">
-          <label className="flex items-center justify-center min-w-7 min-h-7 shrink-0 cursor-pointer">
+          <label className="flex items-center justify-center min-w-6 min-h-7 shrink-0 cursor-pointer">
             <input
               type="checkbox"
               checked={checked}
@@ -674,14 +674,14 @@ export const Sidebar = memo(function Sidebar({
 
   return (
     <aside className="w-60 lg:w-72 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col shrink-0">
-      <div className="px-3 py-3 border-b border-[var(--border-default)] flex items-center justify-between">
+      <div className="px-3 py-2 border-b border-[var(--border-default)] flex items-center justify-between">
         <span className="font-semibold text-sm tracking-tight">GitCheckCommits</span>
         <button onClick={() => setCollapsed(true)} className="p-1 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]">
           <PanelLeftClose className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="p-3 flex gap-2 border-b border-[var(--border-default)]">
+      <div className="px-3 py-2 flex gap-2 border-b border-[var(--border-default)]">
         <button
           onClick={handleAddLocal}
           className="flex-1 min-w-0 flex items-center justify-center gap-1 text-xs font-medium py-1 px-2 min-h-7 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] whitespace-nowrap"
@@ -705,7 +705,7 @@ export const Sidebar = memo(function Sidebar({
             {workspaces.map((ws) => (
               <span
                 key={ws.id}
-                className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border border-[var(--border-default)] hover:border-[var(--accent)]"
+                className="inline-flex items-center gap-1 text-xs pl-2 pr-0.5 py-0.5 rounded-full bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)]"
               >
                 <button onClick={() => selectWorkspace(ws)}>
                   {ws.name} ({ws.repoIds.length})
@@ -731,7 +731,7 @@ export const Sidebar = memo(function Sidebar({
         </div>
       )}
 
-      <nav aria-label={t("sidebarLabel")} className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
+      <nav aria-label={t("sidebarLabel")} className="flex-1 overflow-y-auto px-1.5 py-1.5 space-y-0.5">
         <div className="px-1 text-2xs  text-[var(--text-muted)] flex items-center justify-between gap-1">
           <span className="truncate">{t("repositories")} ({repos.length})</span>
           <div className="flex items-center gap-1 shrink-0">
@@ -790,7 +790,7 @@ export const Sidebar = memo(function Sidebar({
               Chips size to their label and wrap: with a fixed 4-column grid the
               Russian labels ("Локальный", "Удалённый") were clipped mid-word.
             */}
-            <div className="flex flex-wrap gap-1 p-0.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-default)]">
+            <div className="flex flex-wrap gap-1">
               {(["all","local","remote","errors"] as const).map((chip) => {
                 const active = repoQuickFilter === chip;
                 const label =
@@ -970,10 +970,8 @@ export const Sidebar = memo(function Sidebar({
                     void reorderRepoGroups(nextGroupIds);
                   }
                 }}
-                className={`relative group flex items-center gap-1 px-1 py-1 rounded-md border ${
-                  isGroupDropHighlighted
-                    ?"border-[var(--accent)] bg-[var(--accent)]/10"
-                    : "border-transparent hover:bg-[var(--bg-elevated)]/60"
+                className={`relative group flex items-center gap-1 pl-1 pr-1 py-1 rounded-md ${
+                  isGroupDropHighlighted ? "bg-[var(--accent)]/10" : "hover:bg-[var(--bg-elevated)]"
                 } ${draggingId?.kind === "group" && draggingId.id === g.id ? "opacity-50" : ""}`}
               >
                 {reorderEdge === "before" && (
@@ -1070,7 +1068,7 @@ export const Sidebar = memo(function Sidebar({
               </div>
 
               {!g.collapsed && memberRepos.length > 0 && (
-                <div className="pl-2 space-y-0.5">
+                <div className="pl-1.5 space-y-0.5">
                   {memberRepos.map((r) => renderRepoRow(r, g.id, memberRepos))}
                 </div>
               )}
@@ -1136,7 +1134,7 @@ export const Sidebar = memo(function Sidebar({
             <div className="flex items-center gap-1 shrink-0">
               {selectedProfileIds.length >= 2 && (
                 <>
-                  <span className="px-1 py-0.5 text-2xs font-semibold rounded-full bg-[var(--accent-solid)]/20 text-[var(--accent)] border border-[var(--accent-solid)]/40">
+                  <span className="px-1.5 py-0.5 text-2xs font-semibold rounded-full bg-[var(--accent-solid)]/20 text-[var(--accent)]">
                     {t("compare")}
                   </span>
                   <button
@@ -1148,7 +1146,7 @@ export const Sidebar = memo(function Sidebar({
                         setUnifiedNameDraft(first ? first.displayName || first.login : "");
                       }
                     }}
-                    className="px-1 py-0.5 text-2xs font-semibold rounded-full bg-[var(--accent-quiet)] text-[var(--text-primary)] border border-[var(--accent)]/40 hover:border-[var(--accent)] cursor-pointer"
+                    className="px-1.5 py-0.5 text-2xs font-semibold rounded-full bg-[var(--accent-quiet)] text-[var(--text-primary)] hover:bg-[var(--accent-solid)]/25 cursor-pointer"
                   >
                     {t("combineProfiles")}
                   </button>
@@ -1221,10 +1219,8 @@ export const Sidebar = memo(function Sidebar({
                   <div
                     key={u.id}
                     data-testid={`unified-profile-row-${u.id}`}
-                    className={`group rounded-md px-2 py-1 border ${
-                      isActive
-                        ?"border-[var(--accent)]/70 bg-[var(--accent-quiet)]"
-                        : "border-transparent hover:bg-[var(--bg-elevated)]/60"
+                    className={`group rounded-md pl-1 pr-1 py-1 ${
+                      isActive ? "bg-[var(--accent-quiet)]" : "hover:bg-[var(--bg-elevated)]"
                     }`}
                   >
                     <div className="flex items-center gap-2">
@@ -1245,7 +1241,7 @@ export const Sidebar = memo(function Sidebar({
                           </div>
                         )}
                         <span className="text-xs font-semibold truncate">{u.displayName}</span>
-                        <span className="px-1 py-0.5 text-2xs font-bold  rounded bg-[var(--accent-quiet)] text-[var(--text-primary)] border border-[var(--accent)]/40 shrink-0">
+                        <span className="px-1 py-0.5 text-2xs font-bold rounded bg-[var(--accent-quiet)] text-[var(--text-primary)] shrink-0">
                           {badgeText}
                         </span>
                         <span className="text-2xs text-[var(--text-muted)] shrink-0">
@@ -1287,8 +1283,8 @@ export const Sidebar = memo(function Sidebar({
                 <div
                   key={p.id}
                   data-testid={`profile-row-${p.id}`}
-                  className={`group rounded-md px-2 py-1 border ${
-                    checked ?"border-[var(--accent-solid)]/70 bg-[var(--accent-solid)]/10" :"border-transparent hover:bg-[var(--bg-elevated)]/60"
+                  className={`group rounded-md pl-1 pr-1 py-1 ${
+                    checked ? "bg-[var(--accent-solid)]/15" : "hover:bg-[var(--bg-elevated)]"
                   }`}
                 >
                   <div className="flex items-center gap-2">

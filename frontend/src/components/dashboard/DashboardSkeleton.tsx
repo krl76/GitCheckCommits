@@ -4,13 +4,13 @@
 */
 export function DashboardSkeleton() {
   return (
-    <div data-testid="dashboard-skeleton" aria-busy="true" className="space-y-px animate-pulse">
-      <div className="border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
+    <div data-testid="dashboard-skeleton" aria-busy="true" className="divide-y divide-[var(--border-default)] animate-pulse">
+      <div className="p-4 space-y-3">
         <div className="h-4 w-40 rounded-sm bg-[var(--bg-elevated)]" />
         <div className="h-3 w-64 rounded-sm bg-[var(--bg-elevated)]" />
         <div className="h-[220px] rounded-sm bg-[var(--bg-elevated)]" />
       </div>
-      <div className="border border-[var(--border-default)] bg-[var(--bg-surface)]">
+      <div>
         <div className="flex items-center gap-3 px-3 py-2 border-b border-[var(--border-default)]">
           <div className="h-3 w-12 rounded-sm bg-[var(--bg-elevated)]" />
           <div className="h-3 w-32 rounded-sm bg-[var(--bg-elevated)]" />

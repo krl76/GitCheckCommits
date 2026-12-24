@@ -275,7 +275,8 @@ export function LedgerTable({
   );
 
   return (
-    <div className="border border-[var(--border-default)] bg-[var(--bg-surface)]">
+    /* no border of its own: the dashboard frame already draws one around the stack */
+    <div>
       <table className="w-full text-xs">
         <thead>
           <tr className="text-2xs text-[var(--text-muted)] border-b border-[var(--border-default)]">

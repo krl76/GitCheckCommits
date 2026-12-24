@@ -261,8 +261,8 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
 
             {!commitsOnly && (
               <div className="grid grid-cols-2 xl:grid-cols-1 gap-2">
-                <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
-                  <div className="text-2xs  text-[var(--text-muted)]">
+                <div className="p-3">
+                  <div className="text-2xs text-[var(--text-muted)]">
                     {t("churnRatioLabel")}
                   </div>
                   <div className="mt-1 text-xl font-semibold font-mono text-[var(--text-primary)]">
@@ -270,8 +270,8 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
                   </div>
                   <div className="text-2xs text-[var(--text-muted)] mt-0.5">{t("deletionsOverAdditions")}</div>
                 </div>
-                <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
-                  <div className="text-2xs  text-[var(--text-muted)]">
+                <div className="p-3">
+                  <div className="text-2xs text-[var(--text-muted)]">
                     {t("avgCommitSizeLabel")}
                   </div>
                   <div className="mt-1 text-xl font-semibold font-mono text-[var(--accent)]">
@@ -286,7 +286,7 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
           {insights.commitHygiene && insights.commitHygiene.total > 0 && (
             <div
               data-testid="commit-hygiene"
-              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 space-y-2"
+              className="border-t border-[var(--border-default)] px-4 py-3 space-y-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                 <span>{t("commitHygieneTitle")}</span>
