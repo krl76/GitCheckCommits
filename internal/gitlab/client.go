@@ -19,11 +19,11 @@ import (
 
 const (
 	DefaultBaseURL        = "https://gitlab.com"
-	defaultTimeout        = 15 * time.Second
+	defaultTimeout        = 30 * time.Second
 	defaultUserAgent      = "GitCheckCommits"
 	maxLanguageProjects   = 25
 	maxConcurrentRequests = 5
-	maxEventPagesPerYear  = 5
+	maxEventPagesPerYear  = 20
 	eventsPerPage         = 100
 )
 
@@ -517,11 +517,7 @@ func (c *Client) compareCommits(ctx context.Context, base, token string, project
 	// JSON, ~20 s). The default 15 s timeout cut that off and the push fell
 	// back to its commit_count — the very spike this resolver exists to kill.
 	slow := *c
-	if hc := c.httpClient(); hc != nil {
-		cp := *hc
-		cp.Timeout = compareTimeout
-		slow.HTTPClient = &cp
-	}
+	slow.HTTPClient = retryhttp.WithTimeout(c.httpClient(), compareTimeout)
 	out := make([]glPushCommit, 0, 32)
 	seen := make(map[string]struct{}, 64)
 	for page := 1; page <= maxComparePages; page++ {
