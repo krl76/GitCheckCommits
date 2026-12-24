@@ -814,7 +814,7 @@ export function ProfileView() {
                       <button
                         type="button"
                         onClick={() => repo.htmlUrl && openExternalUrl(repo.htmlUrl)}
-                        className="inline-flex items-center gap-1 min-w-0 text-left font-mono text-[var(--accent)] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 min-w-0 text-left font-mono text-[var(--link)] hover:underline cursor-pointer"
                       >
                         {repo.isPrivate && (
                           <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
@@ -1088,7 +1088,7 @@ export function ProfileView() {
                       e.preventDefault();
                       openExternalUrl(blogHref);
                     }}
-                    className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
+                    className="inline-flex items-center gap-1 text-[var(--link)] hover:underline"
                   >
                     <LinkIcon className="w-3.5 h-3.5" /> {profile.blog}
                   </a>

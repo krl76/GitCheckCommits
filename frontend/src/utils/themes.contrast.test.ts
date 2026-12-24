@@ -20,16 +20,20 @@ function checkPairs(colors: CustomThemeColors, label: string) {
     }
   }
 
-  const textOnCanvas = [
+  /* accent and data colours are used as text on every surface, not just the canvas */
+  const textTokens = [
     ["accent", colors.accent],
+    ["link", colors.link],
     ["statAdd", colors.statAdd],
     ["statDel", colors.statDel],
     ["statWarn", colors.statWarn],
   ] as const;
-  for (const [key, value] of textOnCanvas) {
-    const ratio = contrastRatio(value, colors.bgCanvas);
-    if (ratio < AA_TEXT) {
-      problems.push(`${label}: ${key} ${value} on canvas = ${ratio.toFixed(2)} (< ${AA_TEXT})`);
+  for (const [name, surface] of Object.entries(surfaces)) {
+    for (const [key, value] of textTokens) {
+      const ratio = contrastRatio(value, surface);
+      if (ratio < AA_TEXT) {
+        problems.push(`${label}: ${key} ${value} on ${name} ${surface} = ${ratio.toFixed(2)} (< ${AA_TEXT})`);
+      }
     }
   }
 
@@ -38,9 +42,14 @@ function checkPairs(colors: CustomThemeColors, label: string) {
     problems.push(`${label}: accentFg ${colors.accentFg} on accentSolid ${colors.accentSolid} = ${fgRatio.toFixed(2)}`);
   }
 
-  const controlRatio = contrastRatio(colors.borderControl, colors.bgCanvas);
-  if (controlRatio < AA_CONTROL) {
-    problems.push(`${label}: borderControl ${colors.borderControl} on canvas = ${controlRatio.toFixed(2)} (< ${AA_CONTROL})`);
+  /* control boundaries sit on cards and popovers, not only on the canvas */
+  for (const [name, surface] of Object.entries(surfaces)) {
+    const controlRatio = contrastRatio(colors.borderControl, surface);
+    if (controlRatio < AA_CONTROL) {
+      problems.push(
+        `${label}: borderControl ${colors.borderControl} on ${name} ${surface} = ${controlRatio.toFixed(2)} (< ${AA_CONTROL})`
+      );
+    }
   }
 
   return problems;
@@ -60,6 +69,7 @@ const SYNCED_PROPS: [keyof CustomThemeColors, string][] = [
   ["accentSolid", "--accent-solid"],
   ["accentSolidHover", "--accent-solid-hover"],
   ["accentFg", "--accent-fg"],
+  ["link", "--link"],
   ["statAdd", "--stat-add"],
   ["statDel", "--stat-del"],
   ["statWarn", "--stat-warn"],

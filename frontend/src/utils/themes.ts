@@ -33,6 +33,8 @@ export interface CustomThemeColors {
   accentSolid: string;
   accentSolidHover: string;
   accentFg: string;
+  /* inline links: GitHub keeps links blue even when the accent is green */
+  link: string;
   /* data semantics */
   statAdd: string;
   statDel: string;
@@ -81,6 +83,7 @@ const COLOR_KEYS: (keyof CustomThemeColors)[] = [
   "accentSolid",
   "accentSolidHover",
   "accentFg",
+  "link",
   "statAdd",
   "statDel",
   "statWarn",
@@ -108,6 +111,7 @@ export const CSS_VAR_BY_KEY: Record<keyof CustomThemeColors, string> = {
   accentSolid: "--accent-solid",
   accentSolidHover: "--accent-solid-hover",
   accentFg: "--accent-fg",
+  link: "--link",
   statAdd: "--stat-add",
   statDel: "--stat-del",
   statWarn: "--stat-warn",
@@ -158,98 +162,136 @@ function mix(a: string, b: string, t: number): string {
   return toHex(ar + (br - ar) * t, ag + (bg - ag) * t, ab + (bb - ab) * t);
 }
 
+/** Contrast of a colour against the worst of the surfaces it can land on. */
+function worstContrast(fg: string, surfaces: string[]): number {
+  return Math.min(...surfaces.map((bg) => contrastRatio(fg, bg)));
+}
+
 /**
- * Nudge a colour away from the surface until it reaches minRatio. Derived
- * tokens use this so custom themes (where the user only picks 10 colours)
- * still land on accessible values.
+ * Nudge a colour away from the surfaces until it reaches minRatio on the
+ * worst of them (a token that only passes on the canvas is not accessible:
+ * cards sit on --bg-surface, popovers on --bg-elevated). Derived tokens use
+ * this so custom themes (where the user only picks 10 colours) still land on
+ * accessible values.
  */
-function ensureContrast(fg: string, bg: string, minRatio: number, colorScheme: "dark" | "light"): string {
-  if (contrastRatio(fg, bg) >= minRatio) return expandHex(fg);
+function ensureContrast(fg: string, surfaces: string[], minRatio: number, colorScheme: "dark" | "light"): string {
+  if (worstContrast(fg, surfaces) >= minRatio) return expandHex(fg);
   const target = colorScheme === "dark" ? "#ffffff" : "#000000";
   for (let step = 1; step <= 100; step++) {
     const candidate = mix(fg, target, step / 100);
-    if (contrastRatio(candidate, bg) >= minRatio) return candidate;
+    if (worstContrast(candidate, surfaces) >= minRatio) return candidate;
   }
   return target;
 }
 
 /** Readable foreground for a filled control. */
-function pickForeground(fill: string): string {
+export function pickForeground(fill: string): string {
   return contrastRatio(fill, "#ffffff") >= contrastRatio(fill, "#000000") ? "#ffffff" : "#000000";
 }
 
 function finalize(seed: CoreSeed, colorScheme: "dark" | "light"): CustomThemeColors {
   const { bgCanvas, bgSurface, bgElevated, borderDefault, textPrimary, textMuted } = seed;
-  const { accentSolid, accentSolidHover, statAdd, statDel } = seed;
+  const { accentSolid, accentSolidHover } = seed;
+  /* derived colours must hold on all three surfaces, not just the canvas */
+  const surfaces = [bgCanvas, bgSurface, bgElevated];
+  const accent = seed.accent ?? ensureContrast(accentSolid, surfaces, 4.5, colorScheme);
   return {
     bgCanvas,
     bgSurface,
     bgElevated,
     borderDefault,
     borderStrong: seed.borderStrong ?? mix(borderDefault, textPrimary, 0.22),
-    borderControl:
-      seed.borderControl ?? ensureContrast(mix(borderDefault, textMuted, 0.55), bgCanvas, 3, colorScheme),
+    borderControl: seed.borderControl ?? ensureContrast(mix(borderDefault, textMuted, 0.55), surfaces, 3, colorScheme),
     textPrimary,
-    textSecondary: seed.textSecondary ?? ensureContrast(mix(textPrimary, textMuted, 0.5), bgCanvas, 4.5, colorScheme),
+    textSecondary: seed.textSecondary ?? ensureContrast(mix(textPrimary, textMuted, 0.5), surfaces, 4.5, colorScheme),
     textMuted,
-    accent: seed.accent ?? ensureContrast(accentSolid, bgCanvas, 4.5, colorScheme),
+    accent,
     accentSolid,
     accentSolidHover,
     accentFg: seed.accentFg ?? pickForeground(accentSolid),
-    statAdd,
-    statDel,
-    statWarn: seed.statWarn ?? ensureContrast(colorScheme === "dark" ? "#E0B04A" : "#8A5A00", bgCanvas, 4.5, colorScheme),
-    providerGithub: seed.providerGithub ?? (colorScheme === "dark" ? "#9BA7B2" : "#4A5560"),
-    providerGitlab:
-      seed.providerGitlab ?? ensureContrast(colorScheme === "dark" ? "#E0B04A" : "#8A5A00", bgCanvas, 4.5, colorScheme),
+    link: seed.link ?? accent,
+    statAdd: ensureContrast(seed.statAdd, surfaces, 4.5, colorScheme),
+    statDel: ensureContrast(seed.statDel, surfaces, 4.5, colorScheme),
+    statWarn: ensureContrast(
+      seed.statWarn ?? (colorScheme === "dark" ? "#d29922" : "#7d4e00"),
+      surfaces,
+      4.5,
+      colorScheme
+    ),
+    providerGithub: ensureContrast(
+      seed.providerGithub ?? (colorScheme === "dark" ? "#9BA7B2" : "#4A5560"),
+      surfaces,
+      4.5,
+      colorScheme
+    ),
+    providerGitlab: ensureContrast(
+      seed.providerGitlab ?? (colorScheme === "dark" ? "#d29922" : "#7d4e00"),
+      surfaces,
+      4.5,
+      colorScheme
+    ),
   };
 }
 
 /** The 10 core colours of the dark preset — fallback when parsing custom themes. */
 const DARK_CORE: CoreColors = {
-  bgCanvas: "#0c0d0e",
-  bgSurface: "#141618",
-  bgElevated: "#1a1d20",
-  borderDefault: "#24282c",
-  textPrimary: "#e6edf3",
-  textMuted: "#8b949e",
-  accentSolid: "#12626e",
-  accentSolidHover: "#17798a",
-  statAdd: "#4fc97f",
-  statDel: "#f87171",
+  bgCanvas: "#000000",
+  bgSurface: "#0f1511",
+  bgElevated: "#1f1f1f",
+  borderDefault: "#191f1b",
+  textPrimary: "#ffffff",
+  textMuted: "#a4aea6",
+  accentSolid: "#08872b",
+  accentSolidHover: "#0d6731",
+  statAdd: "#3fb950",
+  statDel: "#ff7b72",
 };
 
 const LIGHT_CORE: CoreColors = {
   bgCanvas: "#ffffff",
-  bgSurface: "#f6f7f9",
-  bgElevated: "#edf0f3",
-  borderDefault: "#dde2e7",
-  textPrimary: "#10151a",
-  textMuted: "#5d6873",
-  accentSolid: "#0b5f6b",
-  accentSolidHover: "#0a4f59",
-  statAdd: "#157347",
-  statDel: "#b3261e",
+  bgSurface: "#f2f5f3",
+  bgElevated: "#e4e7e5",
+  borderDefault: "#d2d9d4",
+  textPrimary: "#1f2328",
+  textMuted: "#58635b",
+  accentSolid: "#08872b",
+  accentSolidHover: "#0d6731",
+  statAdd: "#1a7f37",
+  statDel: "#cf222e",
 };
 
 export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "dark",
-    label: "Carbon",
+    label: "GitHub Dark",
     colorScheme: "dark",
-    /* explicit accent: bright cyan for text/focus, dark teal for fills */
-    colors: finalize({ ...DARK_CORE, accent: "#5ad4e0" }, "dark"),
+    /* bright green for text/focus, deep green for fills, blue for links */
+    colors: finalize(
+      {
+        ...DARK_CORE,
+        borderStrong: "#353d37",
+        borderControl: "#6b726c",
+        textSecondary: "#f0f6fc",
+        accent: "#5fed83",
+        link: "#a2daff",
+        statWarn: "#d29922",
+      },
+      "dark"
+    ),
   },
   {
     id: "light",
-    label: "Paper",
+    label: "GitHub Light",
     colorScheme: "light",
     colors: finalize(
       {
         ...LIGHT_CORE,
-        borderStrong: "#c2cad1",
-        borderControl: "#7e8892",
-        textSecondary: "#46525e",
+        borderStrong: "#b6bfb8",
+        borderControl: "#66756b",
+        textSecondary: "#3f4a44",
+        accent: "#0d6731",
+        link: "#0055d5",
+        statWarn: "#7d4e00",
       },
       "light"
     ),

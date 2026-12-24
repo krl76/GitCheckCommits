@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FolderGit2 } from "lucide-react";
 import { getInitials } from "../../utils/format";
+import { pickForeground } from "../../utils/themes";
 import { useT } from "../../i18n";
 
 interface AuthorAvatarProps {
@@ -41,10 +42,20 @@ export function AuthorAvatar({
     );
   }
 
+  /*
+   * The backend avatar palette is a fixed set of eight colours, so the
+   * monogram foreground has to be chosen per colour — white on #d29922 is
+   * 2.5:1 and unreadable, which no theme can fix.
+   */
+  const hasHex = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(avatarColor ?? "");
+
   return (
     <div
-      style={{ backgroundColor: avatarColor || "var(--accent-solid)" }}
-      className={`${sizeClass} rounded-full flex items-center justify-center text-white ${textSizeClass} font-bold shrink-0`}
+      style={{
+        backgroundColor: hasHex ? avatarColor : "var(--accent-solid)",
+        color: hasHex ? pickForeground(avatarColor) : "var(--accent-fg)",
+      }}
+      className={`${sizeClass} rounded-full flex items-center justify-center ${textSizeClass} font-bold shrink-0`}
     >
       {getInitials(displayName)}
     </div>

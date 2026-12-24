@@ -11,8 +11,12 @@
  * GEOMETRY, TYPE and MOTION live here and are not themeable.
  */
 @theme {
-  /* panels use 10px; inner elements step down by the padding they sit in */
-  --radius-lg: 10px;
+  /* GitHub radius scale: cells are square, controls 6px, panels 8px */
+  --radius-none: 0px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
   /* 11px — metadata only, never body copy */
   --text-2xs: 0.6875rem;
   /* the only easing curve used for UI transitions */
@@ -29,35 +33,36 @@
 :root {
   color-scheme: dark;
 
-  /* surfaces */
-  --bg-canvas: #0c0d0e;
-  --bg-surface: #141618;
-  --bg-elevated: #1a1d20;
+  /* surfaces (GitHub Dark: pure black canvas, raised panel, elevated control) */
+  --bg-canvas: #000000;
+  --bg-surface: #0f1511;
+  --bg-elevated: #1f1f1f;
 
   /* borders: default = decorative hairline, control = control boundary (>=3:1) */
-  --border-default: #24282c;
-  --border-strong: #4f5358;
-  --border-control: #5d636b;
+  --border-default: #191f1b;
+  --border-strong: #353d37;
+  --border-control: #6b726c;
 
   /* text */
-  --text-primary: #e6edf3;
-  --text-secondary: #b9c1c9;
-  --text-muted: #8b949e;
+  --text-primary: #ffffff;
+  --text-secondary: #f0f6fc;
+  --text-muted: #a4aea6;
 
-  /* accent: --accent for text/links/focus, --accent-solid for fills */
-  --accent: #5ad4e0;
-  --accent-solid: #12626e;
-  --accent-solid-hover: #17798a;
+  /* accent: --accent for text/focus, --accent-solid for fills, --link for links */
+  --accent: #5fed83;
+  --accent-solid: #08872b;
+  --accent-solid-hover: #0d6731;
   --accent-fg: #ffffff;
+  --link: #a2daff;
 
   /* data semantics */
-  --stat-add: #4fc97f;
-  --stat-del: #f87171;
-  --stat-warn: #E0B04A;
+  --stat-add: #3fb950;
+  --stat-del: #ff7b72;
+  --stat-warn: #d29922;
 
   /* provider marks */
   --provider-github: #9BA7B2;
-  --provider-gitlab: #E0B04A;
+  --provider-gitlab: #d29922;
 
   /* derived, never written from JS */
   --accent-quiet: color-mix(in oklab, var(--accent) 14%, transparent);
@@ -68,11 +73,12 @@
   --heat-4: color-mix(in oklab, var(--accent) 88%, var(--bg-elevated));
 
   /* scrollbars */
-  --scrollbar-track: #0c0d0e;
-  --scrollbar-thumb: #24282c;
-  --scrollbar-thumb-hover: #4f5358;
+  --scrollbar-track: #000000;
+  --scrollbar-thumb: #191f1b;
+  --scrollbar-thumb-hover: #353d37;
 
-  /* motion: see the motion table in docs/design-audit/01-visual-ux.md */
+  /* motion: press is 60ms (anti-slop spec), panels 200ms, modals 220ms */
+  --dur-press: 60ms;
   --dur-fast: 140ms;
   --dur-panel: 200ms;
   --dur-modal: 220ms;
@@ -82,38 +88,39 @@ html.light {
   color-scheme: light;
 
   --bg-canvas: #ffffff;
-  --bg-surface: #f6f7f9;
-  --bg-elevated: #edf0f3;
+  --bg-surface: #f2f5f3;
+  --bg-elevated: #e4e7e5;
 
-  --border-default: #dde2e7;
-  --border-strong: #c2cad1;
-  --border-control: #7e8892;
+  --border-default: #d2d9d4;
+  --border-strong: #b6bfb8;
+  --border-control: #66756b;
 
-  --text-primary: #10151a;
-  --text-secondary: #46525e;
-  --text-muted: #5d6873;
+  --text-primary: #1f2328;
+  --text-secondary: #3f4a44;
+  --text-muted: #58635b;
 
-  --accent: #0b5f6b;
-  --accent-solid: #0b5f6b;
-  --accent-solid-hover: #0a4f59;
+  --accent: #0d6731;
+  --accent-solid: #08872b;
+  --accent-solid-hover: #0d6731;
   --accent-fg: #ffffff;
+  --link: #0055d5;
 
-  --stat-add: #157347;
-  --stat-del: #b3261e;
-  --stat-warn: #8A5A00;
+  --stat-add: #187734;
+  --stat-del: #c9212d;
+  --stat-warn: #7d4e00;
 
   --provider-github: #4A5560;
-  --provider-gitlab: #8A5A00;
+  --provider-gitlab: #7d4e00;
 
-  --scrollbar-track: #f6f7f9;
-  --scrollbar-thumb: #dde2e7;
-  --scrollbar-thumb-hover: #c2cad1;
+  --scrollbar-track: #f2f5f3;
+  --scrollbar-thumb: #d2d9d4;
+  --scrollbar-thumb-hover: #b6bfb8;
 }
 
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", "Noto Sans SC",
+  font-family: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", "Noto Sans SC",
     "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -157,7 +164,7 @@ pre,
   button:not(:disabled),
   [role="button"]:not(:disabled):not([aria-disabled="true"]) {
     transition-property: transform;
-    transition-duration: var(--dur-fast);
+    transition-duration: var(--dur-press);
     transition-timing-function: var(--ease-snappy);
   }
 
