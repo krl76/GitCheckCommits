@@ -212,7 +212,7 @@ describe("LedgerTable", () => {
   });
 });
 
-describe("ContributorGrid ledger flag", () => {
+describe("ContributorGrid ledger", () => {
   beforeEach(() => {
     useAppStore.setState({
       selectedRepoIds: [1],
@@ -233,7 +233,7 @@ describe("ContributorGrid ledger flag", () => {
       ]),
     });
 
-    render(<ContributorGrid onOpenAliases={vi.fn()} enableLedger />);
+    render(<ContributorGrid onOpenAliases={vi.fn()} />);
 
     expect(screen.getByRole("table")).toBeTruthy();
     expect(screen.getAllByRole("row")).toHaveLength(3);
@@ -242,14 +242,4 @@ describe("ContributorGrid ledger flag", () => {
     expect(useAppStore.getState().activeAuthorKey).toBe("bob");
   });
 
-  it("keeps the card grid when the flag is off", () => {
-    useAppStore.setState({
-      dashboard: makeDashboard([makeContributor(0, { displayName: "Alice", key: "alice" })]),
-    });
-
-    render(<ContributorGrid onOpenAliases={vi.fn()} enableLedger={false} />);
-
-    expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.getByText("#1")).toBeTruthy();
-  });
 });

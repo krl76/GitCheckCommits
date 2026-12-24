@@ -3,21 +3,17 @@ import { Search } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
-import { LEDGER_GRID } from "../../utils/featureFlags";
-import { ContributorCard } from "./ContributorCard";
 import { LedgerTable } from "./LedgerTable";
 
 const PAGE_SIZE = 30;
 
-export const ContributorGrid = memo(function ContributorGrid({
-  onOpenAliases,
-  // P1-2: the ledger is opt-in; the card grid stays the default until the
-  // redesign is signed off. The prop exists so tests can exercise both modes.
-  enableLedger = LEDGER_GRID,
-}: {
-  onOpenAliases: () => void;
-  enableLedger?: boolean;
-}) {
+/*
+  The contributor section is the ledger, full stop: one row per author, one
+  shared time ruler, one shared Y scale. The card grid was removed with the
+  GitHub redesign — ContributorCard survives only as the off-screen template
+  for "Export card PNG".
+*/
+export const ContributorGrid = memo(function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }) {
   const t = useT();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const {
@@ -53,7 +49,7 @@ export const ContributorGrid = memo(function ContributorGrid({
   const remaining = dashboard.contributors.length - shown.length;
 
   return (
-    <section className="space-y-3">
+    <section className="p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Totals live in the page header (FilterHeader); this row keeps only the commits-only marker. */}
         <div className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-3">
@@ -88,7 +84,7 @@ export const ContributorGrid = memo(function ContributorGrid({
             </button>
           )}
         </div>
-      ) : enableLedger ? (
+      ) : (
         <LedgerTable
           contributors={shown}
           buckets={dashboard.windowBuckets}
@@ -101,23 +97,6 @@ export const ContributorGrid = memo(function ContributorGrid({
           onSelect={setActiveAuthorKey}
           onMergeAlias={onOpenAliases}
         />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {shown.map((c) => (
-            <ContributorCard
-              key={c.key}
-              contributor={c}
-              buckets={dashboard.windowBuckets}
-              sharedMaxY={dashboard.sharedMaxY}
-              metric={metric}
-              avatarsOnline={avatarsOnlineEnabled}
-              multiRepo={selectedRepoIds.length > 1}
-              commitsOnly={commitsOnly}
-              onSelect={() => setActiveAuthorKey(c.key)}
-              onMergeAlias={onOpenAliases}
-            />
-          ))}
-        </div>
       )}
 
       {remaining > 0 && (

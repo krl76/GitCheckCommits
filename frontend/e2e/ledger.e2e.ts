@@ -65,13 +65,6 @@ const repos = [
 ];
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem("gcc.ledgerGrid", "1");
-    } catch {
-      /* ignore */
-    }
-  });
   await page.route("**/wails/runtime", async (route) => {
     let body: { object?: number; method?: number; args?: { methodID?: number; args?: unknown[] } | null } = {};
     try {

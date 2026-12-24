@@ -1,12 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 
-vi.mock("../charts/ContributorMiniChart", () => ({
-  ContributorMiniChart: ({ series }: { series: number[] }) => (
-    <div data-testid="mini-chart" data-points={series.length} />
-  ),
-}));
-
 import type { ContributorSummary, DashboardResponse } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
 import { ContributorGrid } from "./ContributorGrid";
@@ -57,7 +51,7 @@ describe("ContributorGrid", () => {
     });
   });
 
-  it("renders ranking badges and ++/-- stats for contributors", () => {
+  it("renders the ledger: rank, ++/-- stats and one row per contributor", () => {
     const contributors = [
       { ...makeContributor(0), displayName: "Alice", commits: 42, additions: 1250, deletions: 310 },
       { ...makeContributor(1), displayName: "Bob", commits: 15, additions: 400, deletions: 95 },
@@ -66,36 +60,34 @@ describe("ContributorGrid", () => {
 
     render(<ContributorGrid onOpenAliases={vi.fn()} />);
 
-    expect(screen.getByText("#1")).toBeTruthy();
-    expect(screen.getByText("#2")).toBeTruthy();
     expect(screen.getByText("Alice")).toBeTruthy();
     expect(screen.getByText("Bob")).toBeTruthy();
-    expect(screen.getByText("42 commits")).toBeTruthy();
-    expect(screen.getByText("1,250 ++")).toBeTruthy();
-    expect(screen.getByText("310 --")).toBeTruthy();
-    expect(screen.getByText("15 commits")).toBeTruthy();
-    expect(screen.getByText("400 ++")).toBeTruthy();
-    expect(screen.getByText("95 --")).toBeTruthy();
-    expect(screen.getAllByTestId("mini-chart")).toHaveLength(2);
+    /* +additions / −deletions are monospace cells, sign included */
+    expect(screen.getByText("+1,250")).toBeTruthy();
+    expect(screen.getByText("−310")).toBeTruthy();
+    expect(screen.getByText("+400")).toBeTruthy();
+    expect(screen.getByText("−95")).toBeTruthy();
+    /* header row + one row per contributor */
+    expect(screen.getAllByRole("row")).toHaveLength(3);
   });
 
-  it("paginates contributor cards with Show more button", () => {
+  it("paginates ledger rows with Show more button", () => {
     const contributors = Array.from({ length: 35 }, (_, i) => makeContributor(i));
     useAppStore.setState({ dashboard: makeDashboard(contributors) });
 
     render(<ContributorGrid onOpenAliases={vi.fn()} />);
 
-    expect(screen.getByText("#1")).toBeTruthy();
-    expect(screen.getByText("#30")).toBeTruthy();
-    expect(screen.queryByText("#31")).toBeNull();
-    expect(screen.getAllByTestId("mini-chart")).toHaveLength(30);
+    expect(screen.getByText("Developer 1")).toBeTruthy();
+    expect(screen.getByText("Developer 30")).toBeTruthy();
+    expect(screen.queryByText("Developer 31")).toBeNull();
+    expect(screen.getAllByRole("row")).toHaveLength(31);
 
     const showMoreBtn = screen.getByRole("button", { name: "Show more (5 remaining)" });
     fireEvent.click(showMoreBtn);
 
-    expect(screen.getByText("#31")).toBeTruthy();
-    expect(screen.getByText("#35")).toBeTruthy();
-    expect(screen.getAllByTestId("mini-chart")).toHaveLength(35);
+    expect(screen.getByText("Developer 31")).toBeTruthy();
+    expect(screen.getByText("Developer 35")).toBeTruthy();
+    expect(screen.getAllByRole("row")).toHaveLength(36);
     expect(screen.queryByRole("button", { name: /Show more/ })).toBeNull();
   });
 

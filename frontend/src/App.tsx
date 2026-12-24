@@ -273,7 +273,7 @@ export function App() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 min-w-0 overflow-y-auto [scrollbar-gutter:stable] p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-5 focus:outline-none"
+        className="flex-1 min-w-0 overflow-y-auto [scrollbar-gutter:stable] p-3 sm:p-4 space-y-3 focus:outline-none"
       >
         <ErrorBoundary>
         {updateInfo?.available && !updateDismissed && (
@@ -367,7 +367,12 @@ export function App() {
             </div>
           </div>
         ) : (
-          <div ref={dashboardRef} className="space-y-5">
+          /* GitHub frames the page as hairline cells, not floating cards: one
+             border around the stack, one rule between cells. */
+          <div
+            ref={dashboardRef}
+            className="border border-[var(--border-default)] divide-y divide-[var(--border-default)] bg-[var(--bg-surface)]"
+          >
             {renderSyncCard()}
             <FilterHeader onOpenExport={openExport} onOpenNoise={openNoise} />
             {loadingDashboard && !dashboard ? (

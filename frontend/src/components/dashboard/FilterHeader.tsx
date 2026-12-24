@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, memo } from "react";
-import { ChevronDown, Download, Filter } from "lucide-react";
+import { ChevronDown, Download, Filter, SlidersHorizontal } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import type { MetricType, PeriodPreset } from "../../api/types";
@@ -82,18 +82,19 @@ export const FilterHeader = memo(function FilterHeader({ onOpenExport, onOpenNoi
     }))
   );
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filtersRef = useRef<HTMLDivElement>(null);
+  /* One disclosure at a time: Scope (branch/period/metric) or Filters. */
+  const [openPopover, setOpenPopover] = useState<"scope" | "filters" | null>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!filtersOpen) return;
+    if (!openPopover) return;
     const handlePointerDown = (e: PointerEvent) => {
-      if (filtersRef.current && !filtersRef.current.contains(e.target as Node)) {
-        setFiltersOpen(false);
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setOpenPopover(null);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFiltersOpen(false);
+      if (e.key === "Escape") setOpenPopover(null);
     };
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -101,7 +102,7 @@ export const FilterHeader = memo(function FilterHeader({ onOpenExport, onOpenNoi
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [filtersOpen]);
+  }, [openPopover]);
 
   const selectedRepos = repos.filter((r) => selectedRepoIds.includes(r.id));
   const singleRepo = selectedRepos.length === 1 ? selectedRepos[0] : null;
@@ -114,6 +115,24 @@ export const FilterHeader = memo(function FilterHeader({ onOpenExport, onOpenNoi
       ? t("granMonth")
       : t("granWeek");
   const branchLabel = branchMode === "all" ? t("allBranches") : branchMode === "specific" ? branchName : t("defaultBranch");
+  const periodLabel =
+    periodPreset === "30d"
+      ? t("periodShort30d")
+      : periodPreset === "3m"
+      ? t("periodShort3m")
+      : periodPreset === "1y"
+      ? t("periodShort1y")
+      : periodPreset === "custom"
+      ? t("periodShortCustom")
+      : t("periodShortAll");
+  const metricLabel =
+    metric === "additions"
+      ? t("metricShortAdditions")
+      : metric === "deletions"
+      ? t("metricShortDeletions")
+      : t("metricShortCommits");
+  /* what the collapsed Scope control shows: three settings in one line */
+  const scopeSummary = `${branchLabel} · ${periodLabel} · ${metricLabel}`;
 
   /*
     Three secondary toggles used to sit in the same row as the three selects
@@ -124,7 +143,7 @@ export const FilterHeader = memo(function FilterHeader({ onOpenExport, onOpenNoi
   const activeFilterCount = (excludeMerges !== true ? 1 : 0) + (firstParent !== false ? 1 : 0) + (noiseFilterEnabled !== true ? 1 : 0);
 
   return (
-    <header className="pb-4 border-b border-[var(--border-default)] space-y-3">
+    <header className="p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-3">
@@ -190,63 +209,101 @@ export const FilterHeader = memo(function FilterHeader({ onOpenExport, onOpenNoi
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <select
-          aria-label={t("branchFilterLabel")}
-          value={branchMode === "specific" ? `specific:${branchName}` : branchMode}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v === "default" || v === "all") setBranchFilter(v);
-            else setBranchFilter("specific", v.replace("specific:", ""));
-          }}
-          className={SELECT_CLASS}
-        >
-          <option value="default">{t("branchDefault")}</option>
-          <option value="all">{t("branchAll")}</option>
-          {branches.map((b) => (
-            <option key={b} value={`specific:${b}`}>
-              {t("branchPrefix")} {b}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label={t("periodFilterLabel")}
-          value={periodPreset}
-          onChange={(e) => setPeriodPreset(e.target.value as PeriodPreset)}
-          className={SELECT_CLASS}
-        >
-          <option value="all">{t("periodAll")}</option>
-          <option value="30d">{t("period30d")}</option>
-          <option value="3m">{t("period3m")}</option>
-          <option value="1y">{t("period1y")}</option>
-          {periodPreset === "custom" && <option value="custom">{t("periodCustom")}</option>}
-        </select>
-
-        <select
-          aria-label={t("metricFilterLabel")}
-          value={metric}
-          onChange={(e) => setMetric(e.target.value as MetricType)}
-          title={commitsOnly ? t("lineStatsUnavailableCommitsOnly") : undefined}
-          className={SELECT_CLASS}
-        >
-          <option value="commits">{t("metricCommits")}</option>
-          <option value="additions" disabled={commitsOnly}>
-            {t("metricAdditions")}
-            {commitsOnly ? ` ${t("notApplicable")}` : ""}
-          </option>
-          <option value="deletions" disabled={commitsOnly}>
-            {t("metricDeletions")}
-            {commitsOnly ? ` ${t("notApplicable")}` : ""}
-          </option>
-        </select>
-
-        <div ref={filtersRef} className="relative">
+      {/*
+        One primary action (Export) and two disclosures (Scope, Filters) —
+        the three selects used to sit in this row at the same visual weight,
+        which broke the 1-to-3 budget and wrapped the header onto two lines
+        at 1100px. They now live behind Scope, with visible labels.
+      */}
+      <div ref={popoverRef} className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="relative">
           <button
             type="button"
-            aria-expanded={filtersOpen}
+            aria-expanded={openPopover === "scope"}
+            aria-controls="dashboard-scope-panel"
+            onClick={() => setOpenPopover((v) => (v === "scope" ? null : "scope"))}
+            className="flex items-center gap-1.5 h-8 px-2 rounded-md border border-[var(--border-default)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+            <span>{t("scopeLabel")}</span>
+            <span className="text-[var(--text-muted)] max-w-72 truncate">{scopeSummary}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform ${openPopover === "scope" ? "rotate-180" : ""}`}
+            />
+          </button>
+
+          {openPopover === "scope" && (
+            <div
+              id="dashboard-scope-panel"
+              role="group"
+              aria-label={t("scopeLabel")}
+              className="popover-panel absolute left-0 top-full mt-2 z-20 w-72 p-3 space-y-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-elevated)] shadow-xl"
+            >
+              <label className="block space-y-1">
+                <span className="block text-2xs text-[var(--text-muted)]">{t("branchFilterLabel")}</span>
+                <select
+                  value={branchMode === "specific" ? `specific:${branchName}` : branchMode}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "default" || v === "all") setBranchFilter(v);
+                    else setBranchFilter("specific", v.replace("specific:", ""));
+                  }}
+                  className={`${SELECT_CLASS} w-full`}
+                >
+                  <option value="default">{t("branchDefault")}</option>
+                  <option value="all">{t("branchAll")}</option>
+                  {branches.map((b) => (
+                    <option key={b} value={`specific:${b}`}>
+                      {t("branchPrefix")} {b}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="block text-2xs text-[var(--text-muted)]">{t("periodFilterLabel")}</span>
+                <select
+                  value={periodPreset}
+                  onChange={(e) => setPeriodPreset(e.target.value as PeriodPreset)}
+                  className={`${SELECT_CLASS} w-full`}
+                >
+                  <option value="all">{t("periodAll")}</option>
+                  <option value="30d">{t("period30d")}</option>
+                  <option value="3m">{t("period3m")}</option>
+                  <option value="1y">{t("period1y")}</option>
+                  {periodPreset === "custom" && <option value="custom">{t("periodCustom")}</option>}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="block text-2xs text-[var(--text-muted)]">{t("metricFilterLabel")}</span>
+                <select
+                  value={metric}
+                  onChange={(e) => setMetric(e.target.value as MetricType)}
+                  title={commitsOnly ? t("lineStatsUnavailableCommitsOnly") : undefined}
+                  className={`${SELECT_CLASS} w-full`}
+                >
+                  <option value="commits">{t("metricCommits")}</option>
+                  <option value="additions" disabled={commitsOnly}>
+                    {t("metricAdditions")}
+                    {commitsOnly ? ` ${t("notApplicable")}` : ""}
+                  </option>
+                  <option value="deletions" disabled={commitsOnly}>
+                    {t("metricDeletions")}
+                    {commitsOnly ? ` ${t("notApplicable")}` : ""}
+                  </option>
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={openPopover === "filters"}
             aria-controls="dashboard-filters-panel"
-            onClick={() => setFiltersOpen((v) => !v)}
+            onClick={() => setOpenPopover((v) => (v === "filters" ? null : "filters"))}
             className="flex items-center gap-1 h-8 px-2 rounded-md border border-[var(--border-default)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] cursor-pointer"
           >
             <Filter className="w-3.5 h-3.5 text-[var(--text-muted)]" />
@@ -256,15 +313,17 @@ export const FilterHeader = memo(function FilterHeader({ onOpenExport, onOpenNoi
                 {activeFilterCount}
               </span>
             )}
-            <ChevronDown className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform ${filtersOpen ? "rotate-180" : ""}`} />
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform ${openPopover === "filters" ? "rotate-180" : ""}`}
+            />
           </button>
 
-          {filtersOpen && (
+          {openPopover === "filters" && (
             <div
               id="dashboard-filters-panel"
               role="group"
               aria-label={t("filtersLabel")}
-              className="absolute right-0 top-full mt-2 z-20 w-60 p-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-elevated)] shadow-xl"
+              className="popover-panel absolute left-0 top-full mt-2 z-20 w-60 p-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-elevated)] shadow-xl"
             >
               <CheckboxRow label={t("noMerges")} checked={excludeMerges} onChange={setExcludeMerges} />
               <CheckboxRow
@@ -279,10 +338,10 @@ export const FilterHeader = memo(function FilterHeader({ onOpenExport, onOpenNoi
                   <button
                     type="button"
                     onClick={() => {
-                      setFiltersOpen(false);
+                      setOpenPopover(null);
                       onOpenNoise();
                     }}
-                    className="w-full text-left px-2 py-1 rounded-md hover:bg-[var(--bg-surface)] text-[var(--accent)] cursor-pointer"
+                    className="w-full text-left px-2 py-1 rounded-md hover:bg-[var(--bg-surface)] text-[var(--link)] cursor-pointer"
                   >
                     {t("configureNoiseRules")}
                   </button>

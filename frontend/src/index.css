@@ -275,6 +275,23 @@ pre,
   animation: drawer-panel-in var(--dur-modal) var(--ease-snappy) both;
 }
 
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* disclosure panels grow out of their trigger, not the middle of the screen */
+.popover-panel {
+  transform-origin: top right;
+  animation: popover-in var(--dur-fast) var(--ease-snappy) both;
+}
+
 @keyframes wrapped-slide-in-right {
   from {
     opacity: 0;

@@ -44,8 +44,9 @@ export function AuthorAvatar({
 
   /*
    * The backend avatar palette is a fixed set of eight colours, so the
-   * monogram foreground has to be chosen per colour — white on #d29922 is
-   * 2.5:1 and unreadable, which no theme can fix.
+   * monogram foreground has to be chosen per colour: white on the amber and
+   * cyan entries lands around 2.1-2.5:1 and is unreadable, and no theme can
+   * fix a colour that does not come from the theme.
    */
   const hasHex = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(avatarColor ?? "");
 

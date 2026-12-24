@@ -155,7 +155,7 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
   return (
     <section
       data-testid="team-insights-panel"
-      className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] overflow-hidden"
+      className="overflow-hidden"
     >
       <button
         type="button"

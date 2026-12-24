@@ -275,7 +275,7 @@ export function LedgerTable({
   );
 
   return (
-    <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)]">
+    <div className="border border-[var(--border-default)] bg-[var(--bg-surface)]">
       <table className="w-full text-xs">
         <thead>
           <tr className="text-2xs text-[var(--text-muted)] border-b border-[var(--border-default)]">

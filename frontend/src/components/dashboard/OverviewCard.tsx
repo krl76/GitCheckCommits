@@ -86,7 +86,7 @@ export const OverviewCard = memo(function OverviewCard({ onChartInstance }: { on
       : "border-[var(--stat-del)]/50 bg-[var(--stat-del)]/15 text-[var(--stat-del)]";
 
   return (
-    <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] p-4">
+    <section className="p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div>
           <h2 className="text-sm font-semibold">{title}</h2>
