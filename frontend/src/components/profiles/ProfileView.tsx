@@ -911,14 +911,17 @@ export function ProfileView() {
    * the period changes, not on every re-render, so it never fights a manual
    * scroll.
    */
-  const heatWeeksCount = contributionStats.weeks.length;
+  const heatPeriodKey = `${selectedYear}|${dateFrom ?? ""}|${dateTo ?? ""}|${contributionStats.weeks.length}`;
+  const heatAnchoredKeyRef = useRef<string>("");
   useEffect(() => {
     const el = heatScrollRef.current;
     if (!el) return;
+    if (heatAnchoredKeyRef.current === heatPeriodKey) return;
+    heatAnchoredKeyRef.current = heatPeriodKey;
     if (el.scrollWidth > el.clientWidth) {
       el.scrollLeft = el.scrollWidth;
     }
-  }, [heatWeeksCount, selectedYear, dateFrom, dateTo]);
+  }, [heatPeriodKey]);
 
   const wrappedActivity = wrappedYearData ? wrappedYearData.activity : filteredActivity;
   const wrappedTotal = wrappedYearData ? wrappedYearData.total : filteredActivityTotal;
