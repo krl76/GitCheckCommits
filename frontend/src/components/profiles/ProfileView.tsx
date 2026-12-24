@@ -306,6 +306,7 @@ export function ProfileView() {
     days (7 rows, column-major). 365 buttons used to be 365 tab stops.
   */
   const heatRef = useRef<HTMLDivElement>(null);
+  const heatScrollRef = useRef<HTMLDivElement | null>(null);
   const [focusedHeatDate, setFocusedHeatDate] = useState<string | null>(null);
   const handleHeatKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const cells = Array.from(heatRef.current?.querySelectorAll<HTMLButtonElement>("[data-heat-cell]") ?? []);
@@ -904,6 +905,21 @@ export function ProfileView() {
     [filteredActivity]
   );
 
+  /*
+   * A history wider than the panel scrolls; the newest week is at the right
+   * edge, so start there instead of at the account's first day. Runs only when
+   * the period changes, not on every re-render, so it never fights a manual
+   * scroll.
+   */
+  const heatWeeksCount = contributionStats.weeks.length;
+  useEffect(() => {
+    const el = heatScrollRef.current;
+    if (!el) return;
+    if (el.scrollWidth > el.clientWidth) {
+      el.scrollLeft = el.scrollWidth;
+    }
+  }, [heatWeeksCount, selectedYear, dateFrom, dateTo]);
+
   const wrappedActivity = wrappedYearData ? wrappedYearData.activity : filteredActivity;
   const wrappedTotal = wrappedYearData ? wrappedYearData.total : filteredActivityTotal;
   const wrappedContributionStats = useMemo(
@@ -1458,7 +1474,7 @@ export function ProfileView() {
           )}
 
           {filteredActivity.length > 14 && (
-            <div className="overflow-x-auto pb-1">
+            <div ref={heatScrollRef} className="overflow-x-auto pb-1">
               <div
                 ref={heatRef}
                 role="group"
