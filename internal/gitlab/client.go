@@ -168,7 +168,11 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 		}
 	}
 
-	out.Activity = aggregateEvents(rawEvents)
+	pushed := c.prefetchPushCommits(ctx, base, tok, rawEvents)
+	out.Activity, _, _ = aggregateEventsWithResolver(rawEvents, 0, func(ev glEvent) ([]glPushCommit, bool) {
+		commits, ok := pushed[pushCacheKey(ev)]
+		return commits, ok
+	})
 	return out, nil
 }
 
@@ -210,8 +214,13 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, usernam
 		}
 	}
 
+	pushed := c.prefetchPushCommits(ctx, base, tok, allEvents)
+
 	var projectCommits map[int64]int
-	out.Activity, out.Total, projectCommits = aggregateEventsWithOptions(allEvents, year)
+	out.Activity, out.Total, projectCommits = aggregateEventsWithResolver(allEvents, year, func(ev glEvent) ([]glPushCommit, bool) {
+		commits, ok := pushed[pushCacheKey(ev)]
+		return commits, ok
+	})
 	out.TopRepos = c.resolveTopRepos(ctx, base, tok, projectCommits)
 	return out, nil
 }
@@ -396,6 +405,124 @@ func (c *Client) getJSON(ctx context.Context, base, pathWithQuery, token string,
 
 const maxCreatedBranchCommits = 50
 
+// maxComparePages bounds how many 100-commit pages one push may pull (4000 commits).
+const maxComparePages = 40
+
+// pushCacheKey identifies the commit range a push event stands for.
+func pushCacheKey(ev glEvent) string {
+	if ev.PushData == nil || ev.ProjectID <= 0 {
+		return ""
+	}
+	from := strings.TrimSpace(ev.PushData.CommitFrom)
+	to := strings.TrimSpace(ev.PushData.CommitTo)
+	ref := strings.TrimSpace(ev.PushData.Ref)
+	action := strings.ToLower(strings.TrimSpace(ev.PushData.Action))
+	if to == "" {
+		return ""
+	}
+	if from == "" {
+		if action != "created" || strings.TrimSpace(ev.PushData.RefType) == "tag" || ev.PushData.CommitCount > maxCreatedBranchCommits {
+			return ""
+		}
+		return fmt.Sprintf("%d|ref|%s|%s", ev.ProjectID, ref, to)
+	}
+	return fmt.Sprintf("%d|range|%s|%s", ev.ProjectID, from, to)
+}
+
+// prefetchPushCommits resolves every push event's commits concurrently, once
+// per distinct range.
+func (c *Client) prefetchPushCommits(ctx context.Context, base, token string, events []glEvent) map[string][]glPushCommit {
+	jobs := make(map[string]glEvent)
+	for _, ev := range events {
+		if key := pushCacheKey(ev); key != "" {
+			jobs[key] = ev
+		}
+	}
+	if len(jobs) == 0 {
+		return nil
+	}
+	results := make(map[string][]glPushCommit, len(jobs))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, maxConcurrentRequests)
+	for key, ev := range jobs {
+		wg.Add(1)
+		go func(key string, ev glEvent) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			if commits, ok := c.resolvePushCommits(ctx, base, token, ev); ok {
+				mu.Lock()
+				results[key] = commits
+				mu.Unlock()
+			}
+		}(key, ev)
+	}
+	wg.Wait()
+	return results
+}
+
+// resolvePushCommits returns the commits a push carried. For a push to an
+// existing branch the compare API gives the exact range; for a newly created
+// branch the ref's newest commits are taken instead.
+func (c *Client) resolvePushCommits(ctx context.Context, base, token string, ev glEvent) ([]glPushCommit, bool) {
+	pd := ev.PushData
+	if pd == nil || ev.ProjectID <= 0 {
+		return nil, false
+	}
+	from := strings.TrimSpace(pd.CommitFrom)
+	to := strings.TrimSpace(pd.CommitTo)
+	if to == "" {
+		return nil, false
+	}
+	if from != "" {
+		return c.compareCommits(ctx, base, token, ev.ProjectID, from, to)
+	}
+	if strings.ToLower(strings.TrimSpace(pd.Action)) != "created" || strings.TrimSpace(pd.RefType) == "tag" {
+		return nil, false
+	}
+	limit := pd.CommitCount
+	if limit <= 0 || limit > maxCreatedBranchCommits || strings.TrimSpace(pd.Ref) == "" {
+		return nil, false
+	}
+	path := fmt.Sprintf("/api/v4/projects/%d/repository/commits?ref_name=%s&per_page=%d", ev.ProjectID, url.QueryEscape(pd.Ref), limit)
+	var commits []glPushCommit
+	status, err := c.getJSON(ctx, base, path, token, &commits)
+	if err != nil || status != http.StatusOK || len(commits) == 0 {
+		return nil, false
+	}
+	return commits, true
+}
+
+// compareCommits lists the commits between two revisions (compare API).
+func (c *Client) compareCommits(ctx context.Context, base, token string, projectID int64, from, to string) ([]glPushCommit, bool) {
+	out := make([]glPushCommit, 0, 32)
+	for page := 1; page <= maxComparePages; page++ {
+		path := fmt.Sprintf(
+			"/api/v4/projects/%d/repository/compare?from=%s&to=%s&straight=true&per_page=%d&page=%d",
+			projectID, url.QueryEscape(from), url.QueryEscape(to), eventsPerPage, page,
+		)
+		var resp struct {
+			Commits []glPushCommit `json:"commits"`
+		}
+		status, err := c.getJSON(ctx, base, path, token, &resp)
+		if err != nil || status != http.StatusOK {
+			if page == 1 {
+				return nil, false
+			}
+			break
+		}
+		out = append(out, resp.Commits...)
+		if len(resp.Commits) < eventsPerPage {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil, false
+	}
+	return out, true
+}
+
 func aggregateEvents(events []glEvent) []github.ActivityDay {
 	activity, _, _ := aggregateEventsWithOptions(events, 0)
 	return activity
@@ -406,10 +533,34 @@ func aggregateEvents(events []glEvent) []github.ActivityDay {
 // Push events are filtered to skip tag pushes, branch/tag removals, duplicate commit_to SHAs,
 // and newly created branches that report existing repository history (> maxCreatedBranchCommits).
 func aggregateEventsWithOptions(events []glEvent, filterYear int) ([]github.ActivityDay, int, map[int64]int) {
+	return aggregateEventsWithResolver(events, filterYear, nil)
+}
+
+// aggregateEventsWithResolver aggregates GitLab events into daily buckets.
+//
+// A push event only says how many commits were pushed and when — not when they
+// were written. Counting commit_count on the push day put a whole branch's
+// history on a single date (the spikes) and counted the same commits again
+// whenever they were pushed to another branch. When resolve returns the actual
+// commits, each one is counted once, on its own authoring day, like GitHub's
+// contribution calendar. Events the resolver cannot resolve keep the old
+// heuristic.
+func aggregateEventsWithResolver(events []glEvent, filterYear int, resolve func(glEvent) ([]glPushCommit, bool)) ([]github.ActivityDay, int, map[int64]int) {
 	buckets := make(map[string]*github.ActivityDay)
 	projectCommits := make(map[int64]int)
 	seenCommits := make(map[string]struct{})
 	totalCommits := 0
+
+	addCommits := func(day string, projectID int64, commits int) {
+		if commits <= 0 {
+			return
+		}
+		ensureBucket(buckets, day).Commits += commits
+		totalCommits += commits
+		if projectID > 0 {
+			projectCommits[projectID] += commits
+		}
+	}
 
 	for _, ev := range events {
 		t, err := time.Parse(time.RFC3339, ev.CreatedAt)
@@ -425,12 +576,41 @@ func aggregateEventsWithOptions(events []glEvent, filterYear int) ([]github.Acti
 
 		switch {
 		case strings.HasPrefix(action, "pushed") || (ev.PushData != nil && ev.PushData.CommitCount > 0):
-			commits := 0
 			if ev.PushData != nil {
 				pushAction := strings.ToLower(strings.TrimSpace(ev.PushData.Action))
 				refType := strings.ToLower(strings.TrimSpace(ev.PushData.RefType))
 				if pushAction == "removed" || refType == "tag" {
 					continue
+				}
+				if pushAction == "created" && ev.PushData.CommitCount > maxCreatedBranchCommits {
+					continue
+				}
+				if resolve != nil {
+					if commits, ok := resolve(ev); ok {
+						counted := 0
+						for _, cm := range commits {
+							sha := strings.TrimSpace(cm.ID)
+							if sha == "" {
+								continue
+							}
+							if _, dup := seenCommits[sha]; dup {
+								continue
+							}
+							seenCommits[sha] = struct{}{}
+							at, err := time.Parse(time.RFC3339, cm.AuthoredDate)
+							if err != nil {
+								continue
+							}
+							authoredUTC := at.UTC()
+							if filterYear > 0 && authoredUTC.Year() != filterYear {
+								continue
+							}
+							addCommits(authoredUTC.Format("2006-01-02"), ev.ProjectID, 1)
+							counted++
+						}
+						_ = counted
+						continue
+					}
 				}
 				commitTo := strings.TrimSpace(ev.PushData.CommitTo)
 				if commitTo != "" {
@@ -439,19 +619,15 @@ func aggregateEventsWithOptions(events []glEvent, filterYear int) ([]github.Acti
 					}
 					seenCommits[commitTo] = struct{}{}
 				}
-				if pushAction == "created" && ev.PushData.CommitCount > maxCreatedBranchCommits {
-					continue
-				}
+			}
+			commits := 0
+			if ev.PushData != nil {
 				commits = ev.PushData.CommitCount
 			}
 			if commits == 0 {
 				commits = 1
 			}
-			ensureBucket(buckets, day).Commits += commits
-			totalCommits += commits
-			if ev.ProjectID > 0 {
-				projectCommits[ev.ProjectID] += commits
-			}
+			addCommits(day, ev.ProjectID, commits)
 		case ev.TargetType == "MergeRequest":
 			ensureBucket(buckets, day).PRs++
 		case ev.TargetType == "Issue":
@@ -535,5 +711,14 @@ type glPushData struct {
 	CommitCount int    `json:"commit_count"`
 	Action      string `json:"action"`
 	RefType     string `json:"ref_type"`
+	Ref         string `json:"ref"`
+	CommitFrom  string `json:"commit_from"`
 	CommitTo    string `json:"commit_to"`
+}
+
+// glPushCommit is the part of a GitLab commit needed to place a pushed commit
+// on the day it was written.
+type glPushCommit struct {
+	ID           string `json:"id"`
+	AuthoredDate string `json:"authored_date"`
 }

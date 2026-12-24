@@ -602,3 +602,132 @@ func TestFetchProfilePaginatesEvents(t *testing.T) {
 		t.Fatalf("unexpected activity[1]: %+v", payload.Activity[1])
 	}
 }
+
+func TestAggregateEventsUsesAuthoredDayAndDedupes(t *testing.T) {
+	events := []glEvent{
+		{
+			ActionName: "pushed to",
+			CreatedAt:  "2026-05-10T10:00:00Z",
+			ProjectID:  7,
+			PushData: &glPushData{
+				Action:      "pushed",
+				RefType:     "branch",
+				CommitFrom:  "f1",
+				CommitTo:    "t1",
+				CommitCount: 3,
+			},
+		},
+		{
+			// Same commits pushed again to another branch: only the new one counts.
+			ActionName: "pushed to",
+			CreatedAt:  "2026-05-11T10:00:00Z",
+			ProjectID:  7,
+			PushData: &glPushData{
+				Action:      "pushed",
+				RefType:     "branch",
+				CommitFrom:  "t1",
+				CommitTo:    "t2",
+				CommitCount: 2,
+			},
+		},
+	}
+	resolve := func(ev glEvent) ([]glPushCommit, bool) {
+		if ev.PushData.CommitTo == "t1" {
+			return []glPushCommit{
+				{ID: "c1", AuthoredDate: "2026-05-01T12:00:00Z"},
+				{ID: "c2", AuthoredDate: "2026-05-02T12:00:00Z"},
+				{ID: "c3", AuthoredDate: "2026-05-10T09:00:00Z"},
+			}, true
+		}
+		return []glPushCommit{
+			{ID: "c3", AuthoredDate: "2026-05-10T09:00:00Z"},
+			{ID: "c4", AuthoredDate: "2026-05-11T08:00:00Z"},
+		}, true
+	}
+
+	activity, total, projCommits := aggregateEventsWithResolver(events, 2026, resolve)
+	if total != 4 || projCommits[7] != 4 {
+		t.Fatalf("total = %d, projCommits[7] = %d, want 4 and 4", total, projCommits[7])
+	}
+	got := map[string]int{}
+	for _, day := range activity {
+		got[day.DayBucket] = day.Commits
+	}
+	want := map[string]int{"2026-05-01": 1, "2026-05-02": 1, "2026-05-10": 1, "2026-05-11": 1}
+	if len(got) != len(want) {
+		t.Fatalf("activity = %v, want %v", got, want)
+	}
+	for day, n := range want {
+		if got[day] != n {
+			t.Fatalf("activity = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestFetchContributionsResolvesPushCommitsByAuthorDate(t *testing.T) {
+	var compareQueries []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/user":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 42, "username": "alice"})
+		case "/api/v4/users/42/events":
+			if r.URL.Query().Get("page") == "1" {
+				_ = json.NewEncoder(w).Encode([]map[string]any{
+					{
+						"action_name": "pushed to",
+						"project_id":  9,
+						"created_at":  "2026-07-01T10:00:00Z",
+						"push_data": map[string]any{
+							"action":       "pushed",
+							"ref_type":     "branch",
+							"ref":          "main",
+							"commit_from":  "aaaa",
+							"commit_to":    "bbbb",
+							"commit_count": 3,
+						},
+					},
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode([]any{})
+		case "/api/v4/projects/9":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":                  9,
+				"path_with_namespace": "group/proj",
+				"visibility":          "private",
+			})
+		case "/api/v4/projects/9/repository/compare":
+			compareQueries = append(compareQueries, r.URL.RawQuery)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"commits": []map[string]any{
+					{"id": "c1", "authored_date": "2026-06-28T09:00:00+03:00"},
+					{"id": "c2", "authored_date": "2026-06-29T09:00:00+03:00"},
+					{"id": "c3", "authored_date": "2026-06-30T09:00:00+03:00"},
+				},
+			})
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client := &Client{HTTPClient: srv.Client()}
+	payload, err := client.FetchContributionsForYear(context.Background(), srv.URL, "alice", "tok", 2026)
+	if err != nil {
+		t.Fatalf("FetchContributionsForYear: %v", err)
+	}
+	if len(compareQueries) != 1 || !strings.Contains(compareQueries[0], "from=aaaa") || !strings.Contains(compareQueries[0], "to=bbbb") {
+		t.Fatalf("compare queries = %v", compareQueries)
+	}
+	got := map[string]int{}
+	for _, day := range payload.Activity {
+		got[day.DayBucket] = day.Commits
+	}
+	if len(got) != 3 || got["2026-06-28"] != 1 || got["2026-06-29"] != 1 || got["2026-06-30"] != 1 {
+		t.Fatalf("activity = %v, want one commit on each authored day", got)
+	}
+	if payload.Total != 3 {
+		t.Fatalf("Total = %d, want 3", payload.Total)
+	}
+}
