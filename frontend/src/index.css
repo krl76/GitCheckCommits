@@ -34,30 +34,30 @@
   color-scheme: dark;
 
   /* surfaces (GitHub Dark: pure black canvas, raised panel, elevated control) */
-  --bg-canvas: #000000;
-  --bg-surface: #0f1511;
-  --bg-elevated: #1f1f1f;
+  --bg-canvas: #0d1117;
+  --bg-surface: #161b22;
+  --bg-elevated: #21262d;
 
   /* borders: default = decorative hairline, control = control boundary (>=3:1) */
-  --border-default: #191f1b;
-  --border-strong: #353d37;
-  --border-control: #6b726c;
+  --border-default: #30363d;
+  --border-strong: #3d444d;
+  --border-control: #6e7681;
 
   /* text */
-  --text-primary: #ffffff;
-  --text-secondary: #f0f6fc;
-  --text-muted: #a4aea6;
+  --text-primary: #e6edf3;
+  --text-secondary: #c9d1d9;
+  --text-muted: #8b949e;
 
   /* accent: --accent for text/focus, --accent-solid for fills, --link for links */
-  --accent: #5fed83;
-  --accent-solid: #08872b;
-  --accent-solid-hover: #0d6731;
+  --accent: #58a6ff;
+  --accent-solid: #238636;
+  --accent-solid-hover: #2ea043;
   --accent-fg: #ffffff;
-  --link: #a2daff;
+  --link: #58a6ff;
 
   /* data semantics */
   --stat-add: #3fb950;
-  --stat-del: #ff7b72;
+  --stat-del: #f85149;
   --stat-warn: #d29922;
 
   /* provider marks */
@@ -67,15 +67,15 @@
   /* derived, never written from JS */
   --accent-quiet: color-mix(in oklab, var(--accent) 14%, transparent);
   --heat-0: var(--bg-elevated);
-  --heat-1: color-mix(in oklab, var(--accent) 18%, var(--bg-elevated));
-  --heat-2: color-mix(in oklab, var(--accent) 38%, var(--bg-elevated));
-  --heat-3: color-mix(in oklab, var(--accent) 60%, var(--bg-elevated));
-  --heat-4: color-mix(in oklab, var(--accent) 88%, var(--bg-elevated));
+  --heat-1: color-mix(in oklab, var(--accent-solid) 18%, var(--bg-elevated));
+  --heat-2: color-mix(in oklab, var(--accent-solid) 38%, var(--bg-elevated));
+  --heat-3: color-mix(in oklab, var(--accent-solid) 60%, var(--bg-elevated));
+  --heat-4: color-mix(in oklab, var(--accent-solid) 88%, var(--bg-elevated));
 
   /* scrollbars */
-  --scrollbar-track: #000000;
-  --scrollbar-thumb: #191f1b;
-  --scrollbar-thumb-hover: #353d37;
+  --scrollbar-track: #0d1117;
+  --scrollbar-thumb: #30363d;
+  --scrollbar-thumb-hover: #3d444d;
 
   /* motion: press is 60ms (anti-slop spec), panels 200ms, modals 220ms */
   --dur-press: 60ms;
@@ -88,33 +88,33 @@ html.light {
   color-scheme: light;
 
   --bg-canvas: #ffffff;
-  --bg-surface: #f2f5f3;
-  --bg-elevated: #e4e7e5;
+  --bg-surface: #f6f8fa;
+  --bg-elevated: #f3f5f7;
 
-  --border-default: #d2d9d4;
-  --border-strong: #b6bfb8;
-  --border-control: #66756b;
+  --border-default: #d0d7de;
+  --border-strong: #afb8c1;
+  --border-control: #6e7781;
 
   --text-primary: #1f2328;
-  --text-secondary: #3f4a44;
-  --text-muted: #58635b;
+  --text-secondary: #424a53;
+  --text-muted: #57606a;
 
-  --accent: #0d6731;
-  --accent-solid: #08872b;
-  --accent-solid-hover: #0d6731;
+  --accent: #0969da;
+  --accent-solid: #1f883d;
+  --accent-solid-hover: #1a7f37;
   --accent-fg: #ffffff;
-  --link: #0055d5;
+  --link: #0969da;
 
-  --stat-add: #187734;
-  --stat-del: #c9212d;
+  --stat-add: #1a7f37;
+  --stat-del: #cf222e;
   --stat-warn: #7d4e00;
 
   --provider-github: #4A5560;
   --provider-gitlab: #7d4e00;
 
-  --scrollbar-track: #f2f5f3;
-  --scrollbar-thumb: #d2d9d4;
-  --scrollbar-thumb-hover: #b6bfb8;
+  --scrollbar-track: #f6f8fa;
+  --scrollbar-thumb: #d0d7de;
+  --scrollbar-thumb-hover: #afb8c1;
 }
 
 body {

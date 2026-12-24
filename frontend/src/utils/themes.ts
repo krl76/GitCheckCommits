@@ -234,28 +234,34 @@ function finalize(seed: CoreSeed, colorScheme: "dark" | "light"): CustomThemeCol
 }
 
 /** The 10 core colours of the dark preset — fallback when parsing custom themes. */
+/*
+  GitHub Primer neutrals are blue-grey, not green-tinted: #0d1117 canvas,
+  #161b22 subtle surface, #30363d hairline. The green lives on the primary
+  button (#238636) and in the success/diff colours only; links and focus are
+  blue (#58a6ff / #0969da). These are the values the real product ships.
+*/
 const DARK_CORE: CoreColors = {
-  bgCanvas: "#000000",
-  bgSurface: "#0f1511",
-  bgElevated: "#1f1f1f",
-  borderDefault: "#191f1b",
-  textPrimary: "#ffffff",
-  textMuted: "#a4aea6",
-  accentSolid: "#08872b",
-  accentSolidHover: "#0d6731",
+  bgCanvas: "#0d1117",
+  bgSurface: "#161b22",
+  bgElevated: "#21262d",
+  borderDefault: "#30363d",
+  textPrimary: "#e6edf3",
+  textMuted: "#8b949e",
+  accentSolid: "#238636",
+  accentSolidHover: "#2ea043",
   statAdd: "#3fb950",
-  statDel: "#ff7b72",
+  statDel: "#f85149",
 };
 
 const LIGHT_CORE: CoreColors = {
   bgCanvas: "#ffffff",
-  bgSurface: "#f2f5f3",
-  bgElevated: "#e4e7e5",
-  borderDefault: "#d2d9d4",
+  bgSurface: "#f6f8fa",
+  bgElevated: "#f3f5f7",
+  borderDefault: "#d0d7de",
   textPrimary: "#1f2328",
-  textMuted: "#58635b",
-  accentSolid: "#08872b",
-  accentSolidHover: "#0d6731",
+  textMuted: "#57606a",
+  accentSolid: "#1f883d",
+  accentSolidHover: "#1a7f37",
   statAdd: "#1a7f37",
   statDel: "#cf222e",
 };
@@ -265,15 +271,15 @@ export const THEME_PRESETS: ThemePreset[] = [
     id: "dark",
     label: "GitHub Dark",
     colorScheme: "dark",
-    /* bright green for text/focus, deep green for fills, blue for links */
+    /* blue for text/focus and links, green only for the filled primary action */
     colors: finalize(
       {
         ...DARK_CORE,
-        borderStrong: "#353d37",
-        borderControl: "#6b726c",
-        textSecondary: "#f0f6fc",
-        accent: "#5fed83",
-        link: "#a2daff",
+        borderStrong: "#3d444d",
+        borderControl: "#6e7681",
+        textSecondary: "#c9d1d9",
+        accent: "#58a6ff",
+        link: "#58a6ff",
         statWarn: "#d29922",
       },
       "dark"
@@ -286,11 +292,14 @@ export const THEME_PRESETS: ThemePreset[] = [
     colors: finalize(
       {
         ...LIGHT_CORE,
-        borderStrong: "#b6bfb8",
-        borderControl: "#66756b",
-        textSecondary: "#3f4a44",
-        accent: "#0d6731",
-        link: "#0055d5",
+        borderStrong: "#afb8c1",
+        borderControl: "#6e7781",
+        textSecondary: "#424a53",
+        accent: "#0969da",
+        link: "#0969da",
+        /* GitHub keeps white on the green button; black would score 0.1 higher
+           but reads as a different product */
+        accentFg: "#ffffff",
         statWarn: "#7d4e00",
       },
       "light"

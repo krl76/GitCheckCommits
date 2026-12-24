@@ -11,19 +11,27 @@
 
 Отброшено (противоречит аудиту или десктоп-инструменту): uppercase-моно eyebrow с зелёным блок-курсором (бан-матрица #6), hero 56px, колонка 1184–1280px, padding ячейки 64px и секции 96px, graph-paper-полосы, marquee, pricing-тиры, логотип и Octocat (чужая торговая марка).
 
-## 2. Токены (проверено контраст-тестом против всех трёх поверхностей)
+## 2. Токены — палитра GitHub Primer
 
-| Токен | GitHub Dark (дефолт) | GitHub Light |
+Первая версия брала нейтрали из `DESIGN.md` (там разобран маркетинговый сайт GitHub: `#0f1511`, `#191f1b`, `#353d37` — с зеленоватым оттенком). В самом приложении GitHub нейтрали **сине-серые**, и это заметно глазом. Палитра переписана на значения Primer; зелёный остался только на залитой кнопке-действии и в диффах, ссылки и фокус — синие.
+
+| Токен | GitHub Dark | GitHub Light |
 |---|---|---|
-| bgCanvas / bgSurface / bgElevated | `#000000` / `#0f1511` / `#1f1f1f` | `#ffffff` / `#f2f5f3` / `#e4e7e5` |
-| borderDefault / Strong / Control | `#191f1b` / `#353d37` / `#6b726c` | `#d2d9d4` / `#b6bfb8` / `#66756b` |
-| textPrimary / Secondary / Muted | `#ffffff` / `#f0f6fc` / `#a4aea6` | `#1f2328` / `#3f4a44` / `#58635b` |
-| accent (текст/фокус) | `#5fed83` | `#0d6731` |
-| accentSolid / hover / accentFg | `#08872b` / `#0d6731` / `#ffffff` | `#08872b` / `#0d6731` / `#ffffff` |
-| link | `#a2daff` | `#0055d5` |
-| statAdd / statDel / statWarn | `#3fb950` / `#ff7b72` / `#d29922` | `#187734` / `#c9212d` / `#7d4e00` |
+| bgCanvas / bgSurface / bgElevated | `#0d1117` / `#161b22` / `#21262d` | `#ffffff` / `#f6f8fa` / `#f3f5f7` |
+| borderDefault / Strong / Control | `#30363d` / `#3d444d` / `#6e7681` | `#d0d7de` / `#afb8c1` / `#6e7781` |
+| textPrimary / Secondary / Muted | `#e6edf3` / `#c9d1d9` / `#8b949e` | `#1f2328` / `#424a53` / `#57606a` |
+| accent (текст/фокус) | `#58a6ff` | `#0969da` |
+| accentSolid / hover / accentFg | `#238636` / `#2ea043` / `#ffffff` | `#1f883d` / `#1a7f37` / `#ffffff` |
+| link | `#58a6ff` | `#0969da` |
+| statAdd / statDel / statWarn | `#3fb950` / `#f85149` / `#d29922` | `#1a7f37` / `#cf222e` / `#7d4e00` |
 
-`ensureContrast` теперь считает против **худшей из трёх поверхностей** (было — только против canvas): это закрывает S1-1. Замер в рантайме после правки: минимум по всем темам — 4.50 для текстовых токенов и 3.01 для `--border-control` (Nord, Solarized Dark).
+Два отступления от буквальности, оба ради AA (тест `themes.contrast.test.ts` проверяет каждый текстовый токен против всех трёх поверхностей):
+
+- `--border-control` светлее, чем `border.default` у GitHub: `#30363d` на `#161b22` даёт 1.6:1, а граница контрола обязана держать 3:1 (замер: 3.31 dark / 4.08 light).
+- `statWarn` в светлой теме `#7d4e00` вместо `#9a6700`: на приподнятой поверхности последний даёт 4.45.
+- `accentFg` в светлой теме зафиксирован белым: `pickForeground` выбирал чёрный (4.64 против 4.52), но на кнопке GitHub текст белый.
+
+`--heat-*` теперь смешивается от `--accent-solid` (зелёный), а не от `--accent`: у GitHub вкладка-теплокарта зелёная, хотя ссылки синие.
 
 Шрифты: **Geist Variable** (latin, latin-ext, cyrillic; один вариативный файл на сабсет, 100–900) вместо IBM Plex Sans; IBM Plex Mono 400/500 остаётся для цифр, лейблов и колонок. `@fontsource/ibm-plex-sans` удалён.
 
