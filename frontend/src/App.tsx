@@ -284,11 +284,11 @@ export function App() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 min-w-0 overflow-y-auto [scrollbar-gutter:stable] p-3 sm:p-4 space-y-3 focus:outline-none"
+        className="flex-1 min-w-0 overflow-y-auto focus:outline-none"
       >
         <ErrorBoundary>
         {updateInfo?.available && !updateDismissed && (
-          <div className="rounded-lg border border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/10 px-4 py-2 space-y-2 text-xs">
+          <div className="border-b border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/10 px-4 py-2 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <span>
@@ -334,7 +334,7 @@ export function App() {
         )}
 
         {gitStatus && (!gitStatus.available || gitStatus.versionWarning) && (
-          <div className="rounded-lg border border-[var(--stat-del)]/60 bg-[var(--stat-del)]/10 p-4 flex items-center justify-between text-xs">
+          <div className="border-b border-[var(--stat-del)]/60 bg-[var(--stat-del)]/10 px-4 py-3 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-[var(--stat-del)]" />
               {!gitStatus.available ? (
@@ -350,15 +350,23 @@ export function App() {
         )}
 
         {viewMode ==="profile" ? (
-          <ProfileView />
+          <div className="p-4">
+            <ProfileView />
+          </div>
         ) : viewMode === "compare-profiles" ? (
-          <ProfileCompareView />
+          <div className="p-4">
+            <ProfileCompareView />
+          </div>
         ) : viewMode === "unified-profile" ? (
-          <UnifiedProfileView />
+          <div className="p-4">
+            <UnifiedProfileView />
+          </div>
         ) : reposError ? (
-          <PanelError message={reposError} onRetry={() => void refreshRepos()} />
+          <div className="p-4">
+            <PanelError message={reposError} onRetry={() => void refreshRepos()} />
+          </div>
         ) : repos.length === 0 || selectedRepoIds.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
+          <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3 p-6">
             <FolderGit2 className="w-12 h-12 text-[var(--text-muted)]" />
             <h1 className="text-lg font-semibold">GitCheckCommits</h1>
             <p className="text-xs text-[var(--text-muted)]">{t("emptySubtitle")}</p>
@@ -380,11 +388,11 @@ export function App() {
             </div>
           </div>
         ) : (
-          /* GitHub frames the page as hairline cells, not floating cards: one
-             border around the stack, one rule between cells. */
+          /* Full-bleed hairline cells: no outer frame and no page margin — the
+             stack runs edge to edge and only the rules between cells remain. */
           <div
             ref={dashboardRef}
-            className="border border-[var(--border-default)] divide-y divide-[var(--border-default)] bg-[var(--bg-surface)]"
+            className="divide-y divide-[var(--border-default)] bg-[var(--bg-surface)]"
           >
             {renderSyncCard()}
             <FilterHeader onOpenExport={openExport} onOpenNoise={openNoise} />
