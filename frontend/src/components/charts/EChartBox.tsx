@@ -5,6 +5,8 @@ import type { EChartsOption } from "echarts";
 interface EChartBoxProps {
   option: EChartsOption;
   className?: string;
+  /** One-line description of what the chart shows, read by screen readers. */
+  label?: string;
   onDataZoom?: (startPercent: number, endPercent: number) => void;
   onInstance?: (inst: ECharts | null) => void;
   onClick?: (params: unknown) => void;
@@ -30,7 +32,7 @@ function applyOption(chart: ECharts, option: EChartsOption, seriesCountRef: { cu
   chart.setOption(option, seriesChanged ? { notMerge: false, replaceMerge: ["series"] } : { notMerge: false });
 }
 
-export function EChartBox({ option, className = "w-full h-64", onDataZoom, onInstance, onClick }: EChartBoxProps) {
+export function EChartBox({ option, className = "w-full h-64", label, onDataZoom, onInstance, onClick }: EChartBoxProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ECharts | null>(null);
   const seriesCountRef = useRef(0);
@@ -102,5 +104,14 @@ export function EChartBox({ option, className = "w-full h-64", onDataZoom, onIns
     applyOption(chart, option, seriesCountRef);
   }, [option]);
 
-  return <div ref={containerRef} className={className} />;
+  /* ECharts paints into a <canvas>: without a role and a name it is invisible
+     to assistive tech. The caller passes a one-line summary of the chart. */
+  return (
+    <div
+      ref={containerRef}
+      className={className}
+      role={label ? "img" : undefined}
+      aria-label={label}
+    />
+  );
 }

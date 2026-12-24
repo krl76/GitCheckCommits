@@ -26,6 +26,7 @@ import type {
 import { computePeriodBounds } from "../utils/format";
 import { translate, type TranslationKey } from "../i18n";
 import { applyThemeToDocument } from "../utils/themes";
+import { errorMessage } from "../utils/errors";
 
 export interface AppStoreState {
   gitStatus: GitStatus | null;
@@ -63,6 +64,9 @@ export interface AppStoreState {
 
   dashboard: DashboardResponse | null;
   loadingDashboard: boolean;
+  /* failures are state, not just a 4-second toast: an empty state and a dead backend must not look alike */
+  reposError: string | null;
+  dashboardError: string | null;
   syncProgress: Record<number, SyncProgress>;
   toast: string | null;
   activeAuthorKey: string | null;
@@ -257,6 +261,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   dashboard: null,
   loadingDashboard: false,
+  reposError: null,
+  dashboardError: null,
   syncProgress: {},
   toast: null,
   activeAuthorKey: null,
@@ -336,8 +342,10 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       if (settings.autoCheckUpdates !== false && appVersion !== "dev") {
         void get().checkForUpdate(true);
       }
+      set({ reposError: null });
     } catch (err) {
-      set({ toast: String(err) });
+      const message = errorMessage(err);
+      set({ reposError: message, toast: message });
     }
   },
 
@@ -369,9 +377,11 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         selectedRepoIds: selected,
         branches,
         metric: commitsOnly && state.metric !== "commits" ? "commits" : state.metric,
+        reposError: null,
       }));
     } catch (err) {
-      set({ toast: String(err) });
+      const message = errorMessage(err);
+      set({ reposError: message, toast: message });
     }
   },
 
@@ -387,10 +397,11 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     try {
       const dashboard = await api.getDashboard(q);
       if (reqId !== dashboardRequestId) return;
-      set({ dashboard, loadingDashboard: false });
+      set({ dashboard, loadingDashboard: false, dashboardError: null });
     } catch (err) {
       if (reqId !== dashboardRequestId) return;
-      set({ loadingDashboard: false, toast: String(err) });
+      const message = errorMessage(err);
+      set({ loadingDashboard: false, dashboardError: message, toast: message });
     }
   },
 

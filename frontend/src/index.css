@@ -135,6 +135,17 @@ pre,
 }
 
 @layer base {
+  /* headings never leave a single orphan word on the last line */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
   /*
    * One focus ring for the whole app. Tailwind's outline-none utility still
    * wins over this rule (utilities layer), so components must not use it

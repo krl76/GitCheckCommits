@@ -238,7 +238,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
   };
 
   return (
-    <Modal open={open} onClose={onClose}>
+    <Modal open={open} onClose={onClose} title={t("addRemoteTitle")} panelClassName="max-w-md">
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}

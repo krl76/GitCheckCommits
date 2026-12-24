@@ -29,6 +29,7 @@ import { ShortcutsModal } from "./components/modals/ShortcutsModal";
 import { WhatsNewModal } from "./components/modals/WhatsNewModal";
 import { UpdateProgressBar } from "./components/common/UpdateProgressBar";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
+import { PanelError } from "./components/common/PanelError";
 
 export function App() {
   const t = useT();
@@ -44,6 +45,8 @@ export function App() {
     selectedRepoIds,
     dashboard,
     loadingDashboard,
+    reposError,
+    dashboardError,
     syncProgress,
     viewMode,
     appVersion,
@@ -56,6 +59,8 @@ export function App() {
     installingUpdate,
     setToast,
     loadInitial,
+    refreshRepos,
+    refreshDashboard,
     applyTheme,
     handleSyncProgress,
     handleUpdateProgress,
@@ -69,6 +74,8 @@ export function App() {
       selectedRepoIds: s.selectedRepoIds,
       dashboard: s.dashboard,
       loadingDashboard: s.loadingDashboard,
+      reposError: s.reposError,
+      dashboardError: s.dashboardError,
       syncProgress: s.syncProgress,
       viewMode: s.viewMode,
       appVersion: s.appVersion,
@@ -81,6 +88,8 @@ export function App() {
       installingUpdate: s.installingUpdate,
       setToast: s.setToast,
       loadInitial: s.loadInitial,
+      refreshRepos: s.refreshRepos,
+      refreshDashboard: s.refreshDashboard,
       applyTheme: s.applyTheme,
       handleSyncProgress: s.handleSyncProgress,
       handleUpdateProgress: s.handleUpdateProgress,
@@ -219,7 +228,7 @@ export function App() {
                   <span className="font-semibold text-[var(--text-primary)] truncate">
                     {t("syncingRepoLabel")} {repo?.name ?? `#${id}`}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-2xs font-medium  tracking-wider bg-[var(--accent-solid)]/20 text-[var(--accent)] border border-[var(--accent-solid)]/40">
+                  <span className="px-2 py-0.5 rounded-full text-2xs font-medium  bg-[var(--accent-solid)]/20 text-[var(--accent)] border border-[var(--accent-solid)]/40">
                     {stageLabel(progress.stage)}
                   </span>
                   {progress.processedCommits > 0 && (
@@ -261,14 +270,16 @@ export function App() {
       >
         {t("skipToContent")}
       </a>
-      <Sidebar
-        onOpenAddRemote={openAddRemote}
-        onOpenAddProfile={openAddProfile}
-        onOpenAliases={openAliases}
-        onOpenNoise={openNoise}
-        onOpenSettings={openSettings}
-        onOpenSupport={openSupport}
-      />
+      <ErrorBoundary>
+        <Sidebar
+          onOpenAddRemote={openAddRemote}
+          onOpenAddProfile={openAddProfile}
+          onOpenAliases={openAliases}
+          onOpenNoise={openNoise}
+          onOpenSettings={openSettings}
+          onOpenSupport={openSupport}
+        />
+        </ErrorBoundary>
 
       <main
         id="main-content"
@@ -344,6 +355,8 @@ export function App() {
           <ProfileCompareView />
         ) : viewMode === "unified-profile" ? (
           <UnifiedProfileView />
+        ) : reposError ? (
+          <PanelError message={reposError} onRetry={() => void refreshRepos()} />
         ) : repos.length === 0 || selectedRepoIds.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
             <FolderGit2 className="w-12 h-12 text-[var(--text-muted)]" />
@@ -375,7 +388,9 @@ export function App() {
           >
             {renderSyncCard()}
             <FilterHeader onOpenExport={openExport} onOpenNoise={openNoise} />
-            {loadingDashboard && !dashboard ? (
+            {dashboardError && !dashboard ? (
+              <PanelError message={dashboardError} onRetry={() => void refreshDashboard()} />
+            ) : loadingDashboard && !dashboard ? (
               <DashboardSkeleton />
             ) : activeSyncItems.length > 0 && (!dashboard || dashboard.totalCommits === 0) ? null : (
               <>

@@ -1,3 +1,4 @@
+import { translate } from "../../i18n";
 import { useEffect, useMemo, useRef } from "react";
 import type * as echarts from "echarts";
 import type { MetricType, TimeBucket } from "../../api/types";
@@ -24,6 +25,11 @@ export function OverviewChart({
   onInstance,
 }: OverviewChartProps) {
   const timerRef = useRef<number | null>(null);
+  /* canvas charts are invisible to screen readers without a name */
+  const label = translate(
+    language,
+    metric === "additions" ? "additionsOverTime" : metric === "deletions" ? "deletionsOverTime" : "commitsOverTime"
+  );
 
   useEffect(() => {
     return () => {
@@ -66,5 +72,13 @@ export function OverviewChart({
     }, 110);
   };
 
-  return <EChartBox option={option} className="w-full h-[270px]" onDataZoom={handleZoom} onInstance={onInstance} />;
+  return (
+    <EChartBox
+      option={option}
+      label={label}
+      className="w-full h-[270px]"
+      onDataZoom={handleZoom}
+      onInstance={onInstance}
+    />
+  );
 }

@@ -18,7 +18,7 @@ export function WhatsNewModal({
   if (!open) return null;
   const url = releaseUrl || `https://github.com/krl76/GitCheckCommits/releases/tag/v${version.replace(/^v/, "")}`;
   return (
-    <Modal open={open} onClose={onClose} title={t("whatsNewTitle")}>
+    <Modal open={open} onClose={onClose} title={t("whatsNewTitle")} panelClassName="max-w-md">
       <div
         data-label={t("whatsNewTitle")}
         onClick={(e) => e.stopPropagation()}

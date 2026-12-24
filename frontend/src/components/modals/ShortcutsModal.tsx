@@ -14,7 +14,7 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
   const t = useT();
   if (!open) return null;
   return (
-    <Modal open={open} onClose={onClose} title={t("shortcutsTitle")}>
+    <Modal open={open} onClose={onClose} title={t("shortcutsTitle")} panelClassName="max-w-md">
       <div
         data-label={t("shortcutsTitle")}
         onClick={(e) => e.stopPropagation()}

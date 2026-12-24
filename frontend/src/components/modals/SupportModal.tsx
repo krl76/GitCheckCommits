@@ -38,7 +38,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
   };
 
   return (
-    <Modal open={open} onClose={onClose}>
+    <Modal open={open} onClose={onClose} title={t("supportTitle")} panelClassName="max-w-md">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"

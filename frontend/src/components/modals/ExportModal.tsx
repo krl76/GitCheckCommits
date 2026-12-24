@@ -160,7 +160,7 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
   };
 
   return (
-    <Modal open={open} onClose={onClose}>
+    <Modal open={open} onClose={onClose} title={t("exportReportTitle")} panelClassName="max-w-lg">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"

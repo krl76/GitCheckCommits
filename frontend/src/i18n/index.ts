@@ -74,6 +74,10 @@ export function translate(lang: string | undefined, key: TranslationKey): string
 function useLanguageReady(lang: string | undefined) {
   const code = normalizeLanguage(lang);
   const [, force] = useReducer((n: number) => n + 1, 0);
+  /* screen readers pick the voice from <html lang>; it was hardcoded to "en" */
+  useEffect(() => {
+    document.documentElement.lang = code;
+  }, [code]);
   useEffect(() => {
     if (loaded.has(code)) return;
     let active = true;

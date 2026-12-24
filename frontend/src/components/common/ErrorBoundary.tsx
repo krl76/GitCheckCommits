@@ -28,7 +28,7 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
     const { error } = this.state;
     if (!error) return this.props.children;
     return (
-      <div role="alert" className="rounded-lg border border-[var(--stat-del)] bg-[var(--bg-surface)] p-4 space-y-2">
+      <div role="alert" className="border border-[var(--stat-del)] bg-[var(--bg-surface)] p-4 space-y-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--stat-del)]">
           <AlertTriangle className="w-4 h-4" aria-hidden="true" />
           {this.props.title}

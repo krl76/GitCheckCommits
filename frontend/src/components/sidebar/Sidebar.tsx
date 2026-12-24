@@ -645,7 +645,7 @@ export const Sidebar = memo(function Sidebar({
 
       {workspaces.length > 0 && (
         <div className="px-3 py-2 border-b border-[var(--border-default)]">
-          <div className="text-2xs  tracking-wider text-[var(--text-muted)] mb-1 flex items-center gap-1">
+          <div className="text-2xs  text-[var(--text-muted)] mb-1 flex items-center gap-1">
             <Layers className="w-3 h-3" /> {t("workspaces")}
           </div>
           <div className="flex flex-wrap gap-1">
@@ -679,7 +679,7 @@ export const Sidebar = memo(function Sidebar({
       )}
 
       <nav aria-label={t("sidebarLabel")} className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
-        <div className="px-1 text-2xs  tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
+        <div className="px-1 text-2xs  text-[var(--text-muted)] flex items-center justify-between gap-1">
           <span className="truncate">{t("repositories")} ({repos.length})</span>
           <div className="flex items-center gap-1 shrink-0">
             {canAutoGroup && (
@@ -1041,7 +1041,7 @@ export const Sidebar = memo(function Sidebar({
               clearDragState();
               void moveRepos(null, nextOrder);
             }}
-            className={`px-1 pt-2 pb-0.5 text-2xs  tracking-wider text-[var(--text-muted)] rounded border ${
+            className={`px-1 pt-2 pb-0.5 text-2xs  text-[var(--text-muted)] rounded border ${
               ungroupedHighlight ?"border-[var(--accent)] bg-[var(--accent)]/10" :"border-transparent"
             }`}
           >
@@ -1068,7 +1068,7 @@ export const Sidebar = memo(function Sidebar({
         )}
 
         <div className="pt-3 mt-2 border-t border-[var(--border-default)] space-y-1">
-          <div className="px-1 text-2xs  tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
+          <div className="px-1 text-2xs  text-[var(--text-muted)] flex items-center justify-between gap-1">
             <span className="truncate">{t("profiles")} ({profiles.length})</span>
             <div className="flex items-center gap-1 shrink-0">
               {selectedProfileIds.length >= 2 && (

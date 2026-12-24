@@ -119,7 +119,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
   };
 
   return (
-    <Modal open={open} onClose={onClose} align="top" title={t("quickSwitcherLabel")} testId="quick-switcher-backdrop">
+    <Modal open={open} onClose={onClose} align="top" title={t("quickSwitcherLabel")} panelClassName="max-w-lg" instant testId="quick-switcher-backdrop">
       <div
         data-label={t("quickSwitcherLabel")}
         className="w-full max-w-lg rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl overflow-hidden"
@@ -172,7 +172,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
                       <div className="text-2xs text-[var(--text-muted)] truncate">{item.subtitle}</div>
                     )}
                   </div>
-                  <span className="text-2xs  tracking-wider text-[var(--text-muted)] shrink-0">
+                  <span className="text-2xs  text-[var(--text-muted)] shrink-0">
                     {item.kind ==="repo" ? t("repoBadge") : t("profileBadge")}
                   </span>
                 </button>

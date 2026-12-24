@@ -223,7 +223,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
   };
 
   return (
-    <Modal open={open} onClose={onClose}>
+    <Modal open={open} onClose={onClose} title={t("aliasTitle")} panelClassName="max-w-2xl">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-2xl max-h-[85vh] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex flex-col"

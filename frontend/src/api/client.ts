@@ -46,6 +46,14 @@ const toAppSettings = (s: AppSettings) => ({
   timezoneMode: s.timezoneMode ?? "utc",
 });
 
+/*
+  Go nil slices serialise as JSON null. The store and the components treat
+  every list as an array, so nulls are normalised here, once, at the boundary.
+*/
+function asList<T>(p: Promise<T[] | null | undefined>): Promise<T[]> {
+  return p.then((v) => (Array.isArray(v) ? v : []));
+}
+
 export const api = {
   checkGitAvailable: () => b.CheckGitAvailable() as Promise<GitStatus>,
   pickLocalDirectory: () => b.PickLocalDirectory() as Promise<string>,
@@ -57,16 +65,16 @@ export const api = {
   openRepoLocation: (repoId: number) => b.OpenRepoLocation(repoId) as Promise<string>,
   updateRemoteToken: (repoId: number, token: string) => b.UpdateRemoteToken(repoId, token) as Promise<void>,
   removeRepo: (repoId: number) => b.RemoveRepo(repoId) as Promise<void>,
-  listRepos: () => b.ListRepos() as Promise<Repository[]>,
+  listRepos: () => asList<Repository>(b.ListRepos() as Promise<Repository[] | null>),
   syncRepo: (repoId: number) => b.SyncRepo(repoId) as Promise<void>,
   syncRepos: (repoIds: number[]) => b.SyncRepos(repoIds) as Promise<void>,
   cancelSync: (repoId: number) => b.CancelSync(repoId) as Promise<void>,
-  listBranches: (repoIds: number[]) => b.ListBranches(repoIds) as Promise<string[]>,
-  listWorkspaces: () => b.ListWorkspaces() as Promise<Workspace[]>,
+  listBranches: (repoIds: number[]) => asList<string>(b.ListBranches(repoIds) as Promise<string[] | null>),
+  listWorkspaces: () => asList<Workspace>(b.ListWorkspaces() as Promise<Workspace[] | null>),
   saveWorkspace: (ws: Omit<Workspace, "createdAt">) =>
     b.SaveWorkspace({ ...ws, createdAt: 0 }) as Promise<Workspace>,
   deleteWorkspace: (id: number) => b.DeleteWorkspace(id) as Promise<void>,
-  listRepoGroups: () => b.ListRepoGroups() as Promise<RepoGroup[]>,
+  listRepoGroups: () => asList<RepoGroup>(b.ListRepoGroups() as Promise<RepoGroup[] | null>),
   createRepoGroup: (name: string, color: string) => b.CreateRepoGroup(name, color) as Promise<RepoGroup>,
   updateRepoGroup: (id: number, name: string, color: string, collapsed: boolean) =>
     b.UpdateRepoGroup(id, name, color, collapsed) as Promise<void>,
@@ -75,7 +83,7 @@ export const api = {
   moveRepos: (groupId: number | null, orderedRepoIds: number[]) =>
     b.MoveRepos(groupId, orderedRepoIds) as Promise<void>,
   autoGroupReposByOwner: () => b.AutoGroupReposByOwner() as Promise<number>,
-  listGitHubProfiles: () => b.ListGitHubProfiles() as Promise<GitHubProfile[]>,
+  listGitHubProfiles: () => asList<GitHubProfile>(b.ListGitHubProfiles() as Promise<GitHubProfile[] | null>),
   addGitHubProfile: (loginOrUrl: string, token: string, isSelf: boolean) =>
     b.AddGitHubProfile(loginOrUrl, token, isSelf) as Promise<GitHubProfile>,
   addGitLabProfile: (usernameOrUrl: string, token: string, isSelf: boolean) =>
@@ -98,7 +106,7 @@ export const api = {
     b.SetSelfGitHubProfile(profileId) as Promise<void>,
   removeGitHubProfile: (profileId: number) =>
     b.RemoveGitHubProfile(profileId) as Promise<void>,
-  listUnifiedProfiles: () => b.ListUnifiedProfiles() as Promise<UnifiedProfile[]>,
+  listUnifiedProfiles: () => asList<UnifiedProfile>(b.ListUnifiedProfiles() as Promise<UnifiedProfile[] | null>),
   createUnifiedProfile: (displayName: string, memberIds: number[]) =>
     b.CreateUnifiedProfile(displayName, memberIds) as Promise<UnifiedProfile>,
   deleteUnifiedProfile: (id: number) => b.DeleteUnifiedProfile(id) as Promise<void>,
@@ -116,13 +124,18 @@ export const api = {
       authorKey: q.authorKey,
       searchText: q.searchText,
     }) as Promise<ContributorDetailResponse>,
-  listAliases: () => b.ListAliases() as Promise<AliasState>,
+  listAliases: () =>
+    (b.ListAliases() as Promise<AliasState | null>).then((state) => ({
+      groups: state?.groups ?? [],
+      ungrouped: state?.ungrouped ?? [],
+      suggestions: state?.suggestions ?? [],
+    })),
   saveAliasGroup: (g: AliasGroup) => b.SaveAliasGroup(g) as Promise<AliasGroup>,
   deleteAliasGroup: (id: number) => b.DeleteAliasGroup(id) as Promise<void>,
   importMailmap: (repoId: number) => b.ImportMailmap(repoId) as Promise<number>,
-  listNoiseRules: () => b.ListNoiseRules() as Promise<NoiseRule[]>,
+  listNoiseRules: () => asList<NoiseRule>(b.ListNoiseRules() as Promise<NoiseRule[] | null>),
   saveNoiseRules: (rules: NoiseRule[]) => b.SaveNoiseRules(rules) as Promise<void>,
-  resetNoiseRulesToDefault: () => b.ResetNoiseRulesToDefault() as Promise<NoiseRule[]>,
+  resetNoiseRulesToDefault: () => asList<NoiseRule>(b.ResetNoiseRulesToDefault() as Promise<NoiseRule[] | null>),
   getSettings: () => b.GetSettings() as Promise<AppSettings>,
   saveSettings: (s: AppSettings) => b.SaveSettings(toAppSettings(s)) as Promise<void>,
   getAppVersion: () => b.GetAppVersion() as Promise<string>,

@@ -758,7 +758,7 @@ export function WrappedModal({
   );
 
   return (
-    <Modal open={open} onClose={onClose} overlayClassName="bg-black/75">
+    <Modal open={open} onClose={onClose} overlayClassName="bg-black/75" title={`${providerLabel} ${t("wrappedBtn")} ${year}`} panelClassName="max-w-[1000px]">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[1000px] rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-4 space-y-3 shadow-2xl"

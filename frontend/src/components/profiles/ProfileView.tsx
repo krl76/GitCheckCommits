@@ -802,7 +802,7 @@ export function ProfileView() {
             </div>
             {selectedLanguage && matchingRepos.length > 0 && (
               <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/70 p-2 space-y-1">
-                <div className="text-2xs  tracking-wider text-[var(--text-muted)] px-1">
+                <div className="text-2xs  text-[var(--text-muted)] px-1">
                   {t("commitsInRepos")} {selectedLanguage} ({matchingRepos.length})
                 </div>
                 <div className="max-h-40 overflow-y-auto divide-y divide-[var(--border-default)]/60">
@@ -1042,12 +1042,12 @@ export function ProfileView() {
                 <h1 className="text-lg font-semibold truncate">{displayName}</h1>
                 <span className="text-sm text-[var(--text-muted)]">@{profile.login}</span>
                 {profile.provider ==="gitlab" && (
-                  <span className="px-2 py-0.5 text-2xs font-semibold  tracking-wider rounded-full bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] border border-[var(--provider-gitlab)]/40">
+                  <span className="px-2 py-0.5 text-2xs font-semibold  rounded-full bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] border border-[var(--provider-gitlab)]/40">
                     GitLab
                   </span>
                 )}
                 {profile.isSelf ? (
-                  <span className="px-2 py-0.5 text-2xs font-semibold  tracking-wider rounded-full bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50">
+                  <span className="px-2 py-0.5 text-2xs font-semibold  rounded-full bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50">
                     {t("me")}
                   </span>
                 ) : (
@@ -1273,21 +1273,21 @@ export function ProfileView() {
       {/* KPI Row */}
       <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">{t("publicRepos")}</div>
+          <div className="text-2xs  text-[var(--text-muted)]">{t("publicRepos")}</div>
           <div className="mt-1 text-xl font-semibold">{formatCount(profile.publicRepos)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">{t("totalStars")}</div>
+          <div className="text-2xs  text-[var(--text-muted)]">{t("totalStars")}</div>
           <div className="mt-1 text-xl font-semibold">{formatCount(detail?.totalStars ?? 0)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">{t("followersFollowing")}</div>
+          <div className="text-2xs  text-[var(--text-muted)]">{t("followersFollowing")}</div>
           <div className="mt-1 text-xl font-semibold">
             {formatCount(profile.followers)} / {formatCount(profile.following)}
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">
+          <div className="text-2xs  text-[var(--text-muted)]">
             {t("recentCommitsGithub").replace(/GitHub/i, providerLabel)}
           </div>
           <div className="mt-1 text-xl font-semibold text-[var(--accent)]">{formatCount(detail?.recentCommits ?? 0)}</div>
@@ -1296,7 +1296,7 @@ export function ProfileView() {
           className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5"
           title={t("localTrackedCommitsTooltip")}
         >
-          <div className="text-2xs  tracking-wider text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
+          <div className="text-2xs  text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
           <div className="mt-1 text-xl font-semibold text-[var(--stat-add)]">{formatCount(detail?.localCommits ?? 0)}</div>
         </div>
       </section>

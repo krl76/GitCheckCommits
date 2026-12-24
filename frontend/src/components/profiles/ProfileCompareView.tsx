@@ -198,7 +198,7 @@ export function ProfileCompareView() {
                         </span>
                       )}
                       {p.isSelf && (
-                        <span className="px-1 py-0.5 text-2xs font-semibold  tracking-wider rounded-full bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50">
+                        <span className="px-1 py-0.5 text-2xs font-semibold  rounded-full bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50">
                           {t("me")}
                         </span>
                       )}
