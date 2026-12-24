@@ -25,9 +25,9 @@ function formatHour(hour: number): string {
 }
 
 function busFactorStyle(bf: number): string {
-  if (bf <= 1) return "border-[var(--stat-del)]/50 bg-[var(--stat-del)]/15 text-[var(--stat-del)]";
-  if (bf === 2) return "border-[var(--stat-warn)]/50 bg-[var(--stat-warn)]/15 text-[var(--stat-warn)]";
-  return "border-[var(--stat-add)]/50 bg-[var(--stat-add)]/15 text-[var(--stat-add)]";
+  if (bf <= 1) return "text-[var(--stat-del)]";
+  if (bf === 2) return "text-[var(--stat-warn)]";
+  return "text-[var(--stat-add)]";
 }
 
 /* Metrics are rendered as unbordered label/value pairs: one pill in the header carries the headline, everything else is a quiet monospace row. */
@@ -161,7 +161,7 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-[var(--bg-elevated)]/40 transition-colors cursor-pointer"
+        className="min-h-7 px-2 text-xs rounded-md w-full flex flex-wrap items-center justify-between gap-3 text-left hover:bg-[var(--bg-elevated)]/40 transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-2">
           {expanded ? (
@@ -170,13 +170,13 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
             <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
           )}
           <Activity className="w-4 h-4 text-[var(--accent)]" />
-          <h2 className="text-sm font-semibold">{t("teamInsights")}</h2>
+          <h2 className="text-xs font-semibold">{t("teamInsights")}</h2>
           {loading && <span className="text-2xs text-[var(--text-muted)]">{t("loading")}</span>}
         </div>
 
         {insights && insights.totalCommits > 0 && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent-quiet)] text-[var(--accent)] font-medium">
+            <span className="inline-flex items-center gap-1 text-[var(--accent)] font-medium">
               {insights.chronotype ==="owl" ? (
                 <Moon className="w-3 h-3" />
               ) : insights.chronotype ==="lark" ? (
@@ -265,7 +265,7 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
                   <div className="text-2xs text-[var(--text-muted)]">
                     {t("churnRatioLabel")}
                   </div>
-                  <div className="mt-1 text-xl font-semibold font-mono text-[var(--text-primary)]">
+                  <div className="mt-1 text-lg font-semibold font-mono text-[var(--text-primary)]">
                     {insights.churnRatio.toFixed(2)}×
                   </div>
                   <div className="text-2xs text-[var(--text-muted)] mt-0.5">{t("deletionsOverAdditions")}</div>
@@ -274,7 +274,7 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
                   <div className="text-2xs text-[var(--text-muted)]">
                     {t("avgCommitSizeLabel")}
                   </div>
-                  <div className="mt-1 text-xl font-semibold font-mono text-[var(--accent)]">
+                  <div className="mt-1 text-lg font-semibold font-mono text-[var(--accent)]">
                     {insights.avgCommitSize.toFixed(1)}
                   </div>
                   <div className="text-2xs text-[var(--text-muted)] mt-0.5">{t("linesPerCommit")}</div>
@@ -307,18 +307,18 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
           )}
 
           {commitsOnly ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <MetricPair label={t("peakLabel")} value={peakLabel} />
               </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--stat-warn)]/40 bg-[var(--stat-warn)]/10 text-[var(--stat-warn)] text-2xs">
+              <span className="inline-flex items-center gap-1 text-[var(--stat-warn)] text-2xs">
                 <ShieldAlert className="w-3 h-3 shrink-0" />
                 {t("commitsOnlyInsightsNote")}
               </span>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3 space-y-2 min-w-0">
+            <div className="space-y-2 min-w-0">
               <div className="flex items-center gap-1 text-xs font-semibold">
                 <FileCode2 className="w-3.5 h-3.5 text-[var(--stat-warn)]" />
                 <span>{t("hotspotsTitle")}</span>
@@ -356,7 +356,7 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
               )}
             </div>
 
-            <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3 space-y-2 min-w-0">
+            <div className="space-y-2 min-w-0">
               <div className="flex items-center gap-1 text-xs font-semibold">
                 <FolderGit2 className="w-3.5 h-3.5 text-[var(--stat-add)]" />
                 <span>{t("codeOwnershipTitle")}</span>
@@ -389,7 +389,7 @@ export const TeamInsightsPanel = memo(function TeamInsightsPanel({ commitsOnly =
                           <td className="py-1 text-right pl-2 whitespace-nowrap">
                             <span
                               title={t("busFactorTooltip")}
-                              className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full border text-2xs font-mono ${busFactorStyle(own.busFactor)}`}
+                              className={`inline-flex items-center gap-0.5 text-2xs font-mono tabular-nums ${busFactorStyle(own.busFactor)}`}
                             >
                               {own.busFactor <= 1 && <ShieldAlert className="w-2.5 h-2.5" />}
                               {own.busFactor}

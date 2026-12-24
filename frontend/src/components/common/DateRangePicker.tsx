@@ -242,7 +242,7 @@ export function DateRangePicker({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center gap-1 text-2xs px-2 py-1 rounded-md text-[var(--text-primary)] cursor-pointer whitespace-nowrap"
+          className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 text-[var(--text-primary)] cursor-pointer whitespace-nowrap"
         >
           <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
           <span className={hasValue ?"text-[var(--text-primary)]" :"text-[var(--text-muted)]"}>
@@ -254,7 +254,7 @@ export function DateRangePicker({
             type="button"
             aria-label={t("clearLabel")}
             onClick={handleClear}
-            className="mr-1 ml-0.5 p-0.5 rounded hover:bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="min-h-7 px-2 text-xs rounded-md mr-1 ml-0.5 hover:bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="w-3 h-3" />
           </button>
@@ -265,7 +265,7 @@ export function DateRangePicker({
         <div
           role="dialog"
           aria-label={t("selectDateRange")}
-          className="absolute left-0 top-full mt-1 z-50 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col sm:flex-row"
+          className="absolute left-0 top-full mt-1 z-50 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden flex flex-col sm:flex-row"
         >
           {/* Presets column */}
           <div className="flex sm:flex-col gap-1 p-2 border-b sm:border-b-0 sm:border-r border-[var(--border-default)] bg-[var(--bg-canvas)]/40 sm:w-32 shrink-0 overflow-x-auto">
@@ -281,7 +281,7 @@ export function DateRangePicker({
                 key={p.id}
                 type="button"
                 onClick={() => applyPreset(p.id)}
-                className="text-left text-2xs px-2 py-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-7 px-2 text-xs rounded-md text-left text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap cursor-pointer"
               >
                 {p.label}
               </button>
@@ -295,7 +295,7 @@ export function DateRangePicker({
                 type="button"
                 aria-label={t("previousMonth")}
                 onClick={handlePrevMonth}
-                className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                className="min-h-7 px-2 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -306,7 +306,7 @@ export function DateRangePicker({
                 type="button"
                 aria-label={t("nextMonth")}
                 onClick={handleNextMonth}
-                className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                className="min-h-7 px-2 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -351,7 +351,7 @@ export function DateRangePicker({
                       if (draftFrom && !disabled) setHoverDate(cell.iso);
                     }}
                     onClick={() => handleDayClick(cell.iso)}
-                    className={`h-7 w-7 mx-auto rounded-md text-2xs tabular-nums transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                    className={`min-h-7 min-w-7 p-0 text-xs rounded-md mx-auto tabular-nums transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                       isSelected
                         ? "bg-[var(--accent-solid)] text-[var(--accent-fg)] font-semibold"
                         : isInRange
@@ -381,7 +381,7 @@ export function DateRangePicker({
                   onChange("", "");
                   setOpen(false);
                 }}
-                className="text-2xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-0.5 rounded hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+                className="min-h-7 px-2 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
               >
                 {t("clearLabel")}
               </button>

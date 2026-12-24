@@ -127,7 +127,7 @@ const LedgerRow = memo(function LedgerRow({
           type="button"
           onClick={() => onSelect(contributor.key)}
           aria-label={t("openContributorDetails").replace("{name}", contributor.displayName)}
-          className="absolute inset-0 z-0 cursor-pointer"
+          className="min-h-7 px-2 text-xs rounded-md absolute inset-0 z-0 cursor-pointer"
         />
         <span className="font-mono tabular-nums text-2xs text-[var(--text-muted)]">{contributor.rank}</span>
       </td>
@@ -186,7 +186,7 @@ const LedgerRow = memo(function LedgerRow({
               setMenuOpen((o) => !o);
             }}
             title={t("cardActions")}
-            className="p-1 min-w-7 min-h-7 inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
+            className="min-h-7 min-w-7 p-0 text-xs rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
@@ -201,7 +201,7 @@ const LedgerRow = memo(function LedgerRow({
                   setMenuOpen(false);
                   onSelect(contributor.key);
                 }}
-                className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]"
+                className="min-h-8 px-3 text-xs rounded-md w-full text-left hover:bg-[var(--bg-elevated)]"
               >
                 {t("viewDetails")}
               </button>
@@ -211,7 +211,7 @@ const LedgerRow = memo(function LedgerRow({
                   setMenuOpen(false);
                   onMergeAlias();
                 }}
-                className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]"
+                className="min-h-8 px-3 text-xs rounded-md w-full text-left hover:bg-[var(--bg-elevated)]"
               >
                 {t("mergeAlias")}
               </button>
@@ -229,7 +229,7 @@ const LedgerRow = memo(function LedgerRow({
                     commitsOnly,
                   });
                 }}
-                className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]"
+                className="min-h-8 px-3 text-xs rounded-md w-full text-left hover:bg-[var(--bg-elevated)]"
               >
                 {t("exportCardPng")}
               </button>

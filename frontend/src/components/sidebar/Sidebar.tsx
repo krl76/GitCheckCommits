@@ -518,7 +518,7 @@ export const Sidebar = memo(function Sidebar({
           <button
             type="button"
             onClick={() => selectOnlyRepo(r.id)}
-            className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+            className="min-h-7 text-xs rounded-md min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer px-2"
           >
             <RepoOwnerIcon
               ownerName={r.ownerName}
@@ -546,7 +546,7 @@ export const Sidebar = memo(function Sidebar({
             <button
               onClick={() => void handleRevealRepo(r.id)}
               title={r.sourceType === "remote" ? `${t("sidebarRevealCache")} (${r.cachePath})` : `${t("sidebarRevealFolder")} (${r.cachePath})`}
-              className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+              className="min-h-7 min-w-7 p-0 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center"
             >
               <FolderOpen className="w-3.5 h-3.5" />
             </button>
@@ -554,7 +554,7 @@ export const Sidebar = memo(function Sidebar({
               <button
                 onClick={() => void api.cancelSync(r.id).catch((err) => setToast(String(err)))}
                 title={t("cancelSync")}
-                className="text-[var(--stat-del)]"
+                className="min-h-7 px-2 text-xs rounded-md text-[var(--stat-del)]"
               >
                 <XCircle className="w-3.5 h-3.5" />
               </button>
@@ -562,7 +562,7 @@ export const Sidebar = memo(function Sidebar({
               <button
                 onClick={() => void api.syncRepo(r.id).catch((err) => setToast(String(err)))}
                 title={t("sync")}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                className="min-h-7 min-w-7 p-0 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
@@ -570,7 +570,7 @@ export const Sidebar = memo(function Sidebar({
             <button
               onClick={() => void handleRemoveRepo(r.id)}
               title={r.sourceType ==="remote" ? t("removeRepoCache") : t("removeRepoList")}
-              className="text-[var(--text-muted)] hover:text-[var(--stat-del)] min-w-7 min-h-7 inline-flex items-center justify-center"
+              className="min-h-7 min-w-7 p-0 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--stat-del)] inline-flex items-center justify-center"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -590,7 +590,7 @@ export const Sidebar = memo(function Sidebar({
                     setEditingTokenRepoId(r.id);
                     setTokenDraft("");
                   }}
-                  className="shrink-0 underline text-[var(--accent)]"
+                  className="min-h-7 px-2 text-xs rounded-md shrink-0 underline text-[var(--accent)]"
                 >
                   {t("tokenBtn")}
                 </button>
@@ -617,12 +617,12 @@ export const Sidebar = memo(function Sidebar({
                   placeholder={t("patBlankToClear")}
                   aria-label={t("patTokenFor").replace("{name}", r.name)}
                   autoFocus
-                  className="min-w-0 flex-1 text-2xs px-1 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                  className="min-h-8 px-3 text-xs rounded-md min-w-0 flex-1 bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
                 />
                 <button
                   type="submit"
                   disabled={savingToken}
-                  className="shrink-0 text-2xs px-1 py-0.5 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
+                  className="min-h-7 px-2 text-xs rounded-md shrink-0 bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
                 >
                   {t("save")}
                 </button>
@@ -632,7 +632,7 @@ export const Sidebar = memo(function Sidebar({
                     setEditingTokenRepoId(null);
                     setTokenDraft("");
                   }}
-                  className="shrink-0 text-2xs px-1 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                  className="min-h-7 min-w-7 p-0 text-xs rounded-md shrink-0 border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center"
                 >
                   {t("cancel")}
                 </button>
@@ -647,13 +647,13 @@ export const Sidebar = memo(function Sidebar({
   if (collapsed) {
     return (
       <aside className="w-12 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col items-center py-3 gap-3 shrink-0">
-        <button onClick={() => setCollapsed(false)} title={t("expandSidebar")} className="p-2 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={() => setCollapsed(false)} title={t("expandSidebar")} className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]">
           <PanelLeftOpen className="w-4 h-4" />
         </button>
-        <button onClick={handleAddLocal} title={t("addLocalRepo")} className="p-2 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={handleAddLocal} title={t("addLocalRepo")} className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]">
           <FolderPlus className="w-4 h-4" />
         </button>
-        <button onClick={onOpenAddRemote} title={t("addRemoteUrl")} className="p-2 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={onOpenAddRemote} title={t("addRemoteUrl")} className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]">
           <Globe className="w-4 h-4" />
         </button>
         {onOpenSupport && (
@@ -661,7 +661,7 @@ export const Sidebar = memo(function Sidebar({
             onClick={onOpenSupport}
             title={t("supportStar")}
             aria-label={t("supportStar")}
-            className="mt-auto p-2 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+            className="min-h-7 px-2 text-xs rounded-md mt-auto text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
           >
             <Star className="w-4 h-4" />
           </button>
@@ -675,8 +675,8 @@ export const Sidebar = memo(function Sidebar({
   return (
     <aside className="w-60 lg:w-72 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col shrink-0">
       <div className="px-3 py-2 border-b border-[var(--border-default)] flex items-center justify-between">
-        <span className="font-semibold text-sm tracking-tight">GitCheckCommits</span>
-        <button onClick={() => setCollapsed(true)} className="p-1 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]">
+        <span className="font-semibold text-xs tracking-tight">GitCheckCommits</span>
+        <button onClick={() => setCollapsed(true)} className="min-h-7 min-w-7 p-0 text-xs rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]">
           <PanelLeftClose className="w-4 h-4" />
         </button>
       </div>
@@ -684,13 +684,13 @@ export const Sidebar = memo(function Sidebar({
       <div className="px-3 py-2 flex gap-2 border-b border-[var(--border-default)]">
         <button
           onClick={handleAddLocal}
-          className="flex-1 min-w-0 flex items-center justify-center gap-1 text-xs font-medium py-1 px-2 min-h-7 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] whitespace-nowrap"
+          className="min-h-7 text-xs rounded-md min-w-0 flex-1 flex items-center justify-center gap-1 font-medium border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] whitespace-nowrap px-2"
         >
           <FolderPlus className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t("local")}</span>
         </button>
         <button
           onClick={onOpenAddRemote}
-          className="flex-1 min-w-0 flex items-center justify-center gap-1 text-xs font-medium py-1 px-2 min-h-7 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] whitespace-nowrap"
+          className="min-h-7 text-xs rounded-md min-w-0 flex-1 flex items-center justify-center gap-1 font-medium border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] whitespace-nowrap px-2"
         >
           <Globe className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t("remote")}</span>
         </button>
@@ -721,7 +721,7 @@ export const Sidebar = memo(function Sidebar({
                     }
                   }}
                   title={t("deleteWorkspace")}
-                  className="text-[var(--text-muted)] hover:text-[var(--stat-del)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                  className="min-h-7 min-w-7 p-0 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--stat-del)] inline-flex items-center justify-center"
                 >
                   ×
                 </button>
@@ -741,7 +741,7 @@ export const Sidebar = memo(function Sidebar({
                 onClick={() => void autoGroupReposByOwner()}
                 title={t("autoGroup")}
                 aria-label={t("autoGroup")}
-                className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                className="min-h-7 min-w-7 p-0 text-xs rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
               >
                 <Wand2 className="w-3 h-3" />
               </button>
@@ -755,7 +755,7 @@ export const Sidebar = memo(function Sidebar({
               }}
               title={t("newGroup")}
               aria-label={t("newGroup")}
-              className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              className="min-h-7 min-w-7 p-0 text-xs rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
             >
               <FolderPlus className="w-3 h-3" />
             </button>
@@ -765,7 +765,7 @@ export const Sidebar = memo(function Sidebar({
                 onClick={() => void api.syncRepos(selectedRepoIds).catch((err) => setToast(String(err)))}
                 title={t("sync")}
                 aria-label={t("sync")}
-                className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--accent)] hover:bg-[var(--bg-elevated)]"
+                className="min-h-7 min-w-7 p-0 text-xs rounded-md inline-flex items-center justify-center text-[var(--accent)] hover:bg-[var(--bg-elevated)]"
               >
                 <RefreshCw className="w-3 h-3" />
               </button>
@@ -783,7 +783,7 @@ export const Sidebar = memo(function Sidebar({
                 onChange={(e) => setRepoSearch(e.target.value)}
                 placeholder={t("searchReposPlaceholder")}
                 aria-label={t("searchReposAria")}
-                className="w-full text-2xs pl-6 pr-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                className="min-h-8 text-xs rounded-md w-full pl-6 pr-2 bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
               />
             </div>
             {/*
@@ -801,7 +801,7 @@ export const Sidebar = memo(function Sidebar({
                     type="button"
                     title={label}
                     onClick={() => setRepoQuickFilter(chip)}
-                    className={`text-2xs py-1 px-2 rounded whitespace-nowrap cursor-pointer transition-colors min-h-7 inline-flex items-center ${
+                    className={`min-h-7 px-2 text-xs rounded-md whitespace-nowrap cursor-pointer transition-colors inline-flex items-center ${
                       active
                         ?"bg-[var(--accent-solid)]/20 text-[var(--accent)] font-medium"
                         : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -829,7 +829,7 @@ export const Sidebar = memo(function Sidebar({
               }}
               placeholder={t("groupNamePlaceholder")}
               autoFocus
-              className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+              className="min-h-8 px-3 text-xs rounded-md w-full bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
             />
             {selectedRepoIds.length > 0 && (
               <label className="flex items-center gap-1 text-2xs text-[var(--text-muted)] cursor-pointer">
@@ -849,14 +849,14 @@ export const Sidebar = memo(function Sidebar({
                   setCreatingGroup(false);
                   setNewGroupName("");
                 }}
-                className="text-2xs px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                className="min-h-7 min-w-7 p-0 text-xs rounded-md border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center"
               >
                 {t("cancel")}
               </button>
               <button
                 type="submit"
                 disabled={!newGroupName.trim()}
-                className="text-2xs px-2 py-0.5 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
+                className="min-h-7 px-2 text-xs rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
               >
                 {t("create")}
               </button>
@@ -984,7 +984,7 @@ export const Sidebar = memo(function Sidebar({
                   type="button"
                   onClick={() => void updateRepoGroup(g.id, { collapsed: !g.collapsed })}
                   aria-label={g.collapsed ? `Expand ${g.name}` : `Collapse ${g.name}`}
-                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+                  className="min-h-7 px-2 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
                 >
                   {g.collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </button>
@@ -1022,7 +1022,7 @@ export const Sidebar = memo(function Sidebar({
                     }}
                     onBlur={() => void handleCommitRename(g)}
                     autoFocus
-                    className="min-w-0 flex-1 text-xs px-1 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                    className="min-h-8 px-3 text-xs rounded-md min-w-0 flex-1 bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
                   />
                 ) : (
                   <div className="min-w-0 flex-1 flex items-center gap-1 text-xs font-medium">
@@ -1040,7 +1040,7 @@ export const Sidebar = memo(function Sidebar({
                         }
                       }}
                       title={t("syncGroup")}
-                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                      className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     >
                       <RefreshCw className="w-3 h-3" />
                     </button>
@@ -1051,7 +1051,7 @@ export const Sidebar = memo(function Sidebar({
                         setRenameDraft(g.name);
                       }}
                       title={t("renameGroup")}
-                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                      className="min-h-7 min-w-7 p-0 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center"
                     >
                       <Pencil className="w-3 h-3" />
                     </button>
@@ -1059,7 +1059,7 @@ export const Sidebar = memo(function Sidebar({
                       type="button"
                       onClick={() => void deleteRepoGroup(g.id)}
                       title={t("deleteGroup")}
-                      className="text-[var(--text-muted)] hover:text-[var(--stat-del)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                      className="min-h-7 min-w-7 p-0 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--stat-del)] inline-flex items-center justify-center"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -1120,9 +1120,9 @@ export const Sidebar = memo(function Sidebar({
               value={wsName}
               onChange={(e) => setWsName(e.target.value)}
               placeholder={t("saveGroupAsPlaceholder")}
-              className="flex-1 text-xs px-2 py-1 min-h-7 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+              className="min-h-8 px-3 text-xs rounded-md flex-1 bg-[var(--bg-canvas)] border border-[var(--border-control)]"
             />
-            <button onClick={handleSaveWorkspace} className="text-xs px-2 py-1 min-h-7 inline-flex items-center rounded bg-[var(--accent-solid)] text-[var(--accent-fg)]">
+            <button onClick={handleSaveWorkspace} className="min-h-7 px-2 text-xs rounded-md inline-flex items-center bg-[var(--accent-solid)] text-[var(--accent-fg)]">
               {t("save")}
             </button>
           </div>
@@ -1134,7 +1134,7 @@ export const Sidebar = memo(function Sidebar({
             <div className="flex items-center gap-1 shrink-0">
               {selectedProfileIds.length >= 2 && (
                 <>
-                  <span className="px-1.5 py-0.5 text-2xs font-semibold rounded-full bg-[var(--accent-solid)]/20 text-[var(--accent)]">
+                  <span className="text-2xs font-semibold text-[var(--accent)]">
                     {t("compare")}
                   </span>
                   <button
@@ -1146,7 +1146,7 @@ export const Sidebar = memo(function Sidebar({
                         setUnifiedNameDraft(first ? first.displayName || first.login : "");
                       }
                     }}
-                    className="px-1.5 py-0.5 text-2xs font-semibold rounded-full bg-[var(--accent-quiet)] text-[var(--text-primary)] hover:bg-[var(--accent-solid)]/25 cursor-pointer"
+                    className="min-h-7 px-2 text-xs rounded-md font-semibold text-[var(--accent)] hover:underline cursor-pointer"
                   >
                     {t("combineProfiles")}
                   </button>
@@ -1157,7 +1157,7 @@ export const Sidebar = memo(function Sidebar({
                 onClick={() => onOpenAddProfile?.()}
                 aria-label={t("addGitHubProfile")}
                 title={t("addGitHubProfile")}
-                className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                className="min-h-7 min-w-7 p-0 text-xs rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
                 <UserPlus className="w-3 h-3" />
               </button>
@@ -1181,7 +1181,7 @@ export const Sidebar = memo(function Sidebar({
                 }}
                 placeholder={t("unifiedNamePlaceholder")}
                 autoFocus
-                className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                className="min-h-8 px-3 text-xs rounded-md w-full bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
               />
               <div className="flex items-center justify-end gap-1">
                 <button
@@ -1190,14 +1190,14 @@ export const Sidebar = memo(function Sidebar({
                     setCombiningProfiles(false);
                     setUnifiedNameDraft("");
                   }}
-                  className="text-2xs px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                  className="min-h-7 min-w-7 p-0 text-xs rounded-md border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center"
                 >
                   {t("cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={!unifiedNameDraft.trim()}
-                  className="text-2xs px-2 py-0.5 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
+                  className="min-h-7 px-2 text-xs rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] disabled:opacity-50"
                 >
                   {t("save")}
                 </button>
@@ -1227,7 +1227,7 @@ export const Sidebar = memo(function Sidebar({
                       <button
                         type="button"
                         onClick={() => selectUnifiedProfile(u.id)}
-                        className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+                        className="min-h-7 text-xs rounded-md min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer px-2"
                       >
                         {u.avatarUrl ? (
                           <img
@@ -1253,7 +1253,7 @@ export const Sidebar = memo(function Sidebar({
                         onClick={() => void deleteUnifiedProfile(u.id)}
                         title={t("deleteUnified")}
                         aria-label={t("deleteUnified")}
-                        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--text-muted)] hover:text-[var(--stat-del)] shrink-0"
+                        className="min-h-7 px-2 text-xs rounded-md opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--text-muted)] hover:text-[var(--stat-del)] shrink-0"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -1268,7 +1268,7 @@ export const Sidebar = memo(function Sidebar({
             <button
               type="button"
               onClick={() => onOpenAddProfile?.()}
-              className="w-full flex items-center justify-center gap-1 px-2 py-2 rounded-md border border-dashed border-[var(--border-default)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)]/40 transition-colors cursor-pointer"
+              className="min-h-8 px-3 text-xs rounded-md w-full flex items-center justify-center gap-1 border border-dashed border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] hover:bg-[var(--bg-elevated)]/40 transition-colors cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5 shrink-0" />
               <span>{t("emptyProfileHint")}</span>
@@ -1298,7 +1298,7 @@ export const Sidebar = memo(function Sidebar({
                     <button
                       type="button"
                       onClick={() => selectOnlyProfile(p.id)}
-                      className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+                      className="min-h-7 text-xs rounded-md min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer px-2"
                     >
                       {p.avatarUrl ? (
                         <img
@@ -1332,7 +1332,7 @@ export const Sidebar = memo(function Sidebar({
                         type="button"
                         onClick={() => void syncGitHubProfile(p.id)}
                         title={t("syncProfile")}
-                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                        className="min-h-7 min-w-7 p-0 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center"
                       >
                         <RefreshCw className={`w-3 h-3 ${syncing ?"animate-spin" :""}`} />
                       </button>
@@ -1341,7 +1341,7 @@ export const Sidebar = memo(function Sidebar({
                           type="button"
                           onClick={() => void setSelfGitHubProfile(p.id)}
                           title={t("setAsMyProfile")}
-                          className="text-[var(--text-muted)] hover:text-[var(--stat-warn)]"
+                          className="min-h-7 px-2 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--stat-warn)]"
                         >
                           <Star className="w-3 h-3" />
                         </button>
@@ -1350,7 +1350,7 @@ export const Sidebar = memo(function Sidebar({
                         type="button"
                         onClick={() => void removeGitHubProfile(p.id)}
                         title={t("removeProfile")}
-                        className="text-[var(--text-muted)] hover:text-[var(--stat-del)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                        className="min-h-7 min-w-7 p-0 text-xs rounded-md text-[var(--text-muted)] hover:text-[var(--stat-del)] inline-flex items-center justify-center"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -1457,23 +1457,23 @@ export const Sidebar = memo(function Sidebar({
       })()}
 
       <div className="p-2 border-t border-[var(--border-default)] space-y-1 text-xs">
-        <button onClick={onOpenAliases} className="w-full flex items-center justify-between px-2 py-1 min-h-7 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={onOpenAliases} className="min-h-7 px-2 text-xs rounded-md w-full flex items-center justify-between hover:bg-[var(--bg-elevated)]">
           <span className="flex items-center gap-2"><Users className="w-3.5 h-3.5" /> {t("authorAliases")}</span>
           {suggestionCount > 0 && (
-            <span className="px-1 py-0.5 text-2xs rounded-full bg-[var(--accent-solid)] text-[var(--accent-fg)]">{suggestionCount}</span>
+            <span className="text-2xs font-medium tabular-nums text-[var(--accent)]">{suggestionCount}</span>
           )}
         </button>
-        <button onClick={onOpenNoise} className="w-full flex items-center gap-2 px-2 py-1 min-h-7 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={onOpenNoise} className="min-h-7 px-2 text-xs rounded-md w-full flex items-center gap-2 hover:bg-[var(--bg-elevated)]">
           <Filter className="w-3.5 h-3.5" /> {t("noiseFilter")}
         </button>
-        <button onClick={onOpenSettings} className="w-full flex items-center gap-2 px-2 py-1 min-h-7 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={onOpenSettings} className="min-h-7 px-2 text-xs rounded-md w-full flex items-center gap-2 hover:bg-[var(--bg-elevated)]">
           <Settings className="w-3.5 h-3.5" /> {t("settings")}
         </button>
         {onOpenSupport && (
           <button
             type="button"
             onClick={onOpenSupport}
-            className="w-full flex items-center gap-2 px-2 py-1 min-h-7 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            className="min-h-7 px-2 text-xs rounded-md w-full flex items-center gap-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
           >
             <Star className="w-3.5 h-3.5" /> {t("supportStar")}
           </button>

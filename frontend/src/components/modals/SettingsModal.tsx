@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Select } from "../common/Select";
 import { Monitor, RotateCcw, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../../api/client";
@@ -184,12 +185,12 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">{t("settingsTitle")}</h2>
+          <h2 className="text-xs font-semibold">{t("settingsTitle")}</h2>
           <button
             type="button"
             onClick={handleCancel}
             aria-label={t("close")}
-            className="p-1 rounded hover:bg-[var(--bg-elevated)]"
+            className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -197,21 +198,16 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
 
         <div className="space-y-3">
           <div>
-            <label htmlFor="settings-language" className="block mb-1 text-[var(--text-muted)]">
+            <span id="settings-language-label" className="block mb-1 text-[var(--text-muted)]">
               {t("language")}
-            </label>
-            <select
-              id="settings-language"
+            </span>
+            <Select
+              labelledBy="settings-language-label"
+              className="w-full"
               value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="w-full px-3 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
-            >
-              {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setLanguage(v)}
+              options={LANGUAGE_OPTIONS.map((opt) => ({ value: opt.code, label: opt.label }))}
+            />
           </div>
 
           <div className="space-y-2">
@@ -224,7 +220,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                     key={preset.id}
                     type="button"
                     onClick={() => handleSelectTheme(preset.id)}
-                    className={`flex items-center gap-2 px-2 py-2 rounded-md border text-left transition-colors ${
+                    className={`min-h-8 px-3 text-xs rounded-md flex items-center gap-2 border text-left transition-colors ${
                       selected
                         ?"border-[var(--accent)] bg-[var(--accent-quiet)]"
                         : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
@@ -252,7 +248,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               <button
                 type="button"
                 onClick={() => handleSelectTheme("system")}
-                className={`flex items-center gap-2 px-2 py-2 rounded-md border text-left transition-colors ${
+                className={`min-h-8 px-3 text-xs rounded-md flex items-center gap-2 border text-left transition-colors ${
                   theme ==="system"
                     ?"border-[var(--accent)] bg-[var(--accent-quiet)]"
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
@@ -265,7 +261,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               <button
                 type="button"
                 onClick={() => handleSelectTheme("custom")}
-                className={`flex items-center gap-2 px-2 py-2 rounded-md border text-left transition-colors ${
+                className={`min-h-8 px-3 text-xs rounded-md flex items-center gap-2 border text-left transition-colors ${
                   theme ==="custom"
                     ?"border-[var(--accent)] bg-[var(--accent-quiet)]"
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
@@ -296,7 +292,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                   <button
                     type="button"
                     onClick={handleResetCustom}
-                    className="gap-1 px-2 py-0.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-2xs text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                    className="min-h-7 min-w-7 p-0 text-xs rounded-md gap-1 border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center"
                   >
                     <RotateCcw className="w-3 h-3" />
                     {t("resetToDark")}
@@ -360,35 +356,37 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
           </label>
 
           <div>
-            <label htmlFor="settings-timezone" className="block mb-1 text-[var(--text-muted)]">
+            <span id="settings-timezone-label" className="block mb-1 text-[var(--text-muted)]">
               {t("timezoneLabel")}
-            </label>
-            <select
-              id="settings-timezone"
+            </span>
+            <Select
+              labelledBy="settings-timezone-label"
+              className="w-full"
               value={timezoneMode}
-              onChange={(e) => setTimezoneMode(e.target.value === "author" ? "author" : "utc")}
-              className="w-full px-3 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
-            >
-              <option value="utc">{t("timezoneUtc")}</option>
-              <option value="author">{t("timezoneAuthor")}</option>
-            </select>
+              onChange={(v) => setTimezoneMode(v === "author" ? "author" : "utc")}
+              options={[
+                { value: "utc", label: t("timezoneUtc") },
+                { value: "author", label: t("timezoneAuthor") },
+              ]}
+            />
           </div>
 
           <div>
-            <label htmlFor="settings-auto-sync" className="block mb-1 text-[var(--text-muted)]">
+            <span id="settings-auto-sync-label" className="block mb-1 text-[var(--text-muted)]">
               {t("autoSync")}
-            </label>
-            <select
-              id="settings-auto-sync"
-              value={autoSyncIntervalMin}
-              onChange={(e) => setAutoSyncIntervalMin(Number(e.target.value))}
-              className="w-full px-3 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
-            >
-              <option value={0}>{t("autoSyncOff")}</option>
-              <option value={15}>{t("autoSync15m")}</option>
-              <option value={30}>{t("autoSync30m")}</option>
-              <option value={60}>{t("autoSync60m")}</option>
-            </select>
+            </span>
+            <Select
+              labelledBy="settings-auto-sync-label"
+              className="w-full"
+              value={String(autoSyncIntervalMin)}
+              onChange={(v) => setAutoSyncIntervalMin(Number(v))}
+              options={[
+                { value: "0", label: t("autoSyncOff") },
+                { value: "15", label: t("autoSync15m") },
+                { value: "30", label: t("autoSync30m") },
+                { value: "60", label: t("autoSync60m") },
+              ]}
+            />
           </div>
 
           <div>
@@ -397,7 +395,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               value={gitBin}
               onChange={(e) => setGitBin(e.target.value)}
               placeholder="git"
-              className="w-full px-3 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono"
+              className="min-h-8 px-3 text-xs rounded-md w-full bg-[var(--bg-canvas)] border border-[var(--border-control)] font-mono"
             />
           </div>
 
@@ -411,7 +409,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                 type="button"
                 disabled={checkingUpdate}
                 onClick={() => void checkForUpdate(false)}
-                className="px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+                className="min-h-7 px-2 text-xs rounded-md border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
               >
                 {checkingUpdate ? t("checking") : t("checkForUpdates")}
               </button>
@@ -420,7 +418,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               type="button"
               disabled={diagBusy}
               onClick={() => void handleExportDiagnostics()}
-              className="px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+              className="min-h-7 px-2 text-xs rounded-md border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
             >
               {diagBusy ? t("exportingDiagnostics") : t("exportDiagnostics")}
             </button>
@@ -434,7 +432,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                     type="button"
                     disabled={installingUpdate}
                     onClick={() => void installUpdate()}
-                    className="px-2 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50"
+                    className="min-h-7 px-2 text-xs rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50"
                   >
                     {installingUpdate ? t("updating") : t("updateAndRestart")}
                   </button>
@@ -449,14 +447,14 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
           <button
             type="button"
             onClick={handleCancel}
-            className="px-3 py-1 rounded border border-[var(--border-default)]"
+            className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-default)]"
           >
             {t("cancel")}
           </button>
           <button
             type="button"
             onClick={() => void handleSave()}
-            className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium"
+            className="min-h-8 px-3 text-xs rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium"
           >
             {t("save")}
           </button>

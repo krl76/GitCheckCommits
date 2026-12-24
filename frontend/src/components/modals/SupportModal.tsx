@@ -45,7 +45,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold flex items-center gap-1">
+            <h2 className="text-xs font-semibold flex items-center gap-1">
               <Heart className="w-4 h-4 text-[var(--accent)]" />
               {t("supportTitle")}
             </h2>
@@ -55,7 +55,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
             type="button"
             onClick={onClose}
             aria-label={t("close")}
-            className="p-1 rounded hover:bg-[var(--bg-elevated)] shrink-0"
+            className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -91,7 +91,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
                     type="button"
                     onClick={() => void handleCopy(wallet.id, wallet.address)}
                     aria-label={`${t("copyAddress")} ${wallet.label}`}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-2xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                    className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
                   >
                     {isCopied ? (
                       <>
@@ -118,7 +118,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
+            className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
           >
             {t("close")}
           </button>

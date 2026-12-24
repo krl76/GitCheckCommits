@@ -135,7 +135,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
             placeholder={t("quickSwitcherPlaceholder")}
             aria-label={t("quickSwitcherAriaLabel")}
             autoFocus
-            className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            className="min-h-8 px-3 text-xs rounded-md flex-1 bg-transparent text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
           />
           <kbd className="text-2xs px-1 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)]">
             Esc
@@ -157,7 +157,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
                   data-active={active ? "true" : "false"}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => handleSelect(item)}
-                  className={`w-full flex items-center gap-2 px-2 py-2 rounded-md text-left cursor-pointer ${
+                  className={`min-h-8 px-3 text-xs rounded-md w-full flex items-center gap-2 text-left cursor-pointer ${
                     active ?"bg-[var(--accent-solid)]/20 text-[var(--text-primary)]" :"hover:bg-[var(--bg-elevated)]/70"
                   }`}
                 >

@@ -66,19 +66,19 @@ export const ContributorGrid = memo(function ContributorGrid({ onOpenAliases }: 
             value={searchAuthor}
             onChange={(e) => setSearchAuthor(e.target.value)}
             placeholder={t("filterContributorsPlaceholder")}
-            className="pl-8 pr-3 py-1 min-h-7 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)] w-full sm:w-56"
+            className="min-h-8 text-xs rounded-md w-full pl-8 pr-3 bg-[var(--bg-surface)] border border-[var(--border-control)] sm:w-56"
           />
         </div>
       </div>
 
       {shown.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[var(--border-default)] p-10 text-center text-sm text-[var(--text-muted)] space-y-3">
+        <div className="rounded-lg border border-dashed border-[var(--border-default)] p-10 text-center text-xs text-[var(--text-muted)] space-y-3">
           <div>{t("noContributionsFound")}</div>
           {searchAuthor.trim() !== "" && (
             <button
               type="button"
               onClick={() => setSearchAuthor("")}
-              className="px-3 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-xs"
+              className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)]"
             >
               {t("clearLabel")}
             </button>
@@ -103,7 +103,7 @@ export const ContributorGrid = memo(function ContributorGrid({ onOpenAliases }: 
         <div className="text-center pt-2">
           <button
             onClick={() => setVisibleCount((v) => v + PAGE_SIZE)}
-            className="px-4 py-1 text-xs rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)]"
+            className="min-h-7 px-2 text-xs rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)]"
           >
             {t("showMore")} ({remaining} {t("remaining")})
           </button>

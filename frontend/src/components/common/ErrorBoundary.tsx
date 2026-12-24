@@ -29,7 +29,7 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
     if (!error) return this.props.children;
     return (
       <div role="alert" className="border border-[var(--stat-del)] bg-[var(--bg-surface)] p-4 space-y-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-[var(--stat-del)]">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--stat-del)]">
           <AlertTriangle className="w-4 h-4" aria-hidden="true" />
           {this.props.title}
         </div>
@@ -40,7 +40,7 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
         <button
           type="button"
           onClick={() => this.setState({ error: null })}
-          className="px-3 py-1 rounded-md border border-[var(--border-control)] text-xs font-medium hover:bg-[var(--bg-elevated)]"
+          className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-control)] font-medium hover:bg-[var(--bg-elevated)]"
         >
           {this.props.retry}
         </button>

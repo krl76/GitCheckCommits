@@ -39,7 +39,7 @@ function ExportTile({ icon, title, desc, busy = false, disabled = false, onClick
       aria-busy={busy || undefined}
       onClick={onClick}
       title={desc}
-      className="w-full flex items-center gap-2 px-2 py-2 rounded-md border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] text-left disabled:opacity-60 cursor-pointer"
+      className="min-h-8 px-3 text-xs rounded-md w-full flex items-center gap-2 border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] text-left disabled:opacity-60 cursor-pointer"
     >
       {busy ? (
         <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)] shrink-0" aria-hidden="true" />
@@ -166,8 +166,8 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
         className="w-full max-w-lg rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">{t("exportReportTitle")}</h2>
-          <button onClick={onClose} aria-label={t("close")} className="p-1 rounded hover:bg-[var(--bg-elevated)]">
+          <h2 className="text-xs font-semibold">{t("exportReportTitle")}</h2>
+          <button onClick={onClose} aria-label={t("close")} className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]">
             <X className="w-4 h-4" />
           </button>
         </div>

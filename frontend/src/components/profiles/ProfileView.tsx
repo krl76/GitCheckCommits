@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Select } from "../common/Select";
 import { useShallow } from "zustand/react/shallow";
 import type { EChartsOption } from "echarts";
 import {
@@ -686,14 +687,14 @@ export function ProfileView() {
     return (
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <h2 className="text-sm font-semibold truncate" title={title}>{title}</h2>
+          <h2 className="text-xs font-semibold truncate" title={title}>{title}</h2>
           {selectedLanguage && (
             <button
               type="button"
               onClick={() => setSelectedLanguage(null)}
               title={t("clearFilter")}
               aria-label={t("clearFilter")}
-              className="inline-flex items-center justify-center p-1 rounded text-[var(--accent)] hover:bg-[var(--bg-elevated)] shrink-0 cursor-pointer"
+              className="min-h-7 px-2 text-xs rounded-md inline-flex items-center justify-center text-[var(--accent)] hover:bg-[var(--bg-elevated)] shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -720,7 +721,7 @@ export function ProfileView() {
                     onClick={() => toggleLanguage(l.language)}
                     onMouseEnter={() => setHoveredLangState({ card: cardId, language: l.language })}
                     style={{ width: `${l.percentage}%`, backgroundColor: l.color }}
-                    className={`h-full cursor-pointer transition-opacity ${
+                    className={`min-h-7 px-2 text-xs rounded-md h-full cursor-pointer transition-opacity ${
                       isDimmed ?"opacity-35" :"opacity-100"
                     } ${isActive ?"ring-2 ring-inset ring-white/80" :""}`}
                   />
@@ -764,10 +765,10 @@ export function ProfileView() {
                     aria-pressed={isActive}
                     onClick={() => toggleLanguage(l.language)}
                     onMouseEnter={() => setHoveredLangState({ card: cardId, language: l.language })}
-                    className={`inline-flex items-center gap-1 text-2xs px-2 py-0.5 rounded-full border cursor-pointer transition-[border-color,background-color,opacity] ${
+                    className={`min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 cursor-pointer transition-colors ${
                       isActive
-                        ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)] ring-1 ring-[var(--accent-solid)]"
-                        : "border-[var(--border-default)] bg-[var(--bg-elevated)]/60 hover:border-[var(--accent)]"
+                        ? "text-[var(--accent)] font-medium"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     } ${isDimmed && !isActive ? "opacity-60" : "opacity-100"}`}
                   >
                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: l.color }} />
@@ -782,7 +783,7 @@ export function ProfileView() {
                   onClick={() =>
                     setExpandedLangCards((prev) => ({ ...prev, [cardId]: true }))
                   }
-                  className="inline-flex items-center text-2xs px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60 text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer"
+                  className="min-h-7 px-2 text-xs rounded-md inline-flex items-center text-[var(--accent)] hover:underline cursor-pointer"
                 >
                   +{hiddenCount}
                 </button>
@@ -794,7 +795,7 @@ export function ProfileView() {
                     setExpandedLangCards((prev) => ({ ...prev, [cardId]: false }))
                   }
                   aria-label="Collapse languages"
-                  className="inline-flex items-center text-2xs px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
+                  className="min-h-7 px-2 text-xs rounded-md inline-flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   −
                 </button>
@@ -814,7 +815,7 @@ export function ProfileView() {
                       <button
                         type="button"
                         onClick={() => repo.htmlUrl && openExternalUrl(repo.htmlUrl)}
-                        className="inline-flex items-center gap-1 min-w-0 text-left font-mono text-[var(--link)] hover:underline cursor-pointer"
+                        className="min-h-7 text-xs rounded-md min-w-0 inline-flex items-center gap-1 text-left font-mono text-[var(--link)] hover:underline cursor-pointer px-2"
                       >
                         {repo.isPrivate && (
                           <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
@@ -994,7 +995,7 @@ export function ProfileView() {
 
   if (!profile) {
     return (
-      <div className="h-full flex items-center justify-center text-sm text-[var(--text-muted)]">
+      <div className="h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
         {t("selectProfileHint")}
       </div>
     );
@@ -1040,27 +1041,27 @@ export function ProfileView() {
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-semibold truncate">{displayName}</h1>
-                <span className="text-sm text-[var(--text-muted)]">@{profile.login}</span>
+                <span className="text-xs text-[var(--text-muted)]">@{profile.login}</span>
                 {profile.provider ==="gitlab" && (
-                  <span className="px-2 py-0.5 text-2xs font-semibold  rounded-full bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] border border-[var(--provider-gitlab)]/40">
+                  <span className="text-2xs font-semibold text-[var(--provider-gitlab)]">
                     GitLab
                   </span>
                 )}
                 {profile.isSelf ? (
-                  <span className="px-2 py-0.5 text-2xs font-semibold  rounded-full bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50">
+                  <span className="text-2xs font-semibold text-[var(--stat-add)]">
                     {t("me")}
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => void setSelfGitHubProfile(profile.id)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs rounded-full border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
+                    className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <Star className="w-3 h-3" /> {t("setAsMyProfile")}
                   </button>
                 )}
                 {profile.hasToken && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs font-medium rounded-full bg-[var(--accent-solid)]/15 text-[var(--accent)] border border-[var(--accent-solid)]/40">
+                  <span className="inline-flex items-center gap-1 text-2xs font-medium text-[var(--accent)]">
                     <KeyRound className="w-2.5 h-2.5" /> {t("tokenConnected")}
                   </span>
                 )}
@@ -1119,7 +1120,7 @@ export function ProfileView() {
                   type="button"
                   disabled={deviceFlowBusy}
                   onClick={() => void startGitLabDeviceFlow()}
-                  className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 cursor-pointer"
+                  className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 font-medium bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 cursor-pointer"
                 >
                   {t("signInWithGitLab")}
                 </button>
@@ -1128,7 +1129,7 @@ export function ProfileView() {
                   type="button"
                   disabled={deviceFlowBusy}
                   onClick={() => void startGitHubDeviceFlow()}
-                  className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
+                  className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 font-medium bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
                 >
                   <GitHubIcon className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
                 </button>
@@ -1140,14 +1141,14 @@ export function ProfileView() {
                 setEditingToken((v) => !v);
                 setTokenDraft("");
               }}
-              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] cursor-pointer"
+              className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" /> {profile.hasToken ? t("updateToken") : t("connectToken")}
             </button>
             <button
               type="button"
               onClick={() => setWrappedOpen(true)}
-              className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md border border-[var(--accent)]/50 bg-[var(--accent-quiet)] text-[var(--accent)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+              className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 font-medium border border-[var(--accent)]/50 bg-[var(--accent-quiet)] text-[var(--accent)] hover:bg-[var(--bg-elevated)] cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" /> {t("wrappedBtn")}
             </button>
@@ -1155,7 +1156,7 @@ export function ProfileView() {
               type="button"
               onClick={() => void handleExportPng()}
               disabled={exportingPng}
-              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
+              className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
             >
               <ImageIcon className="w-3.5 h-3.5" /> {t("exportPng")}
             </button>
@@ -1163,14 +1164,14 @@ export function ProfileView() {
               type="button"
               onClick={() => void syncGitHubProfile(profile.id)}
               disabled={syncing}
-              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
+              className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ?"animate-spin" :""}`} /> {t("refresh")}
             </button>
             <button
               type="button"
               onClick={() => void removeGitHubProfile(profile.id)}
-              className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border border-[var(--border-default)] text-[var(--stat-del)] hover:border-[var(--stat-del)]/70 hover:bg-[var(--stat-del)]/10 cursor-pointer"
+              className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 border border-[var(--border-default)] text-[var(--stat-del)] hover:border-[var(--stat-del)]/70 hover:bg-[var(--stat-del)]/10 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" /> {t("remove")}
             </button>
@@ -1196,12 +1197,12 @@ export function ProfileView() {
                 placeholder={profile.provider === "gitlab" ? t("gitlabPatPlaceholder") : t("tokenPlaceholder")}
                 aria-label={profile.provider === "gitlab" ? t("gitlabPatPlaceholder") : t("tokenPlaceholder")}
                 autoFocus
-                className="flex-1 min-w-[200px] text-xs px-2 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                className="min-h-8 px-3 text-xs rounded-md flex-1 min-w-[200px] bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
               />
               <button
                 type="submit"
                 disabled={savingToken}
-                className="text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
+                className="min-h-8 px-3 text-xs rounded-md font-medium bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
               >
                 {t("save")}
               </button>
@@ -1211,7 +1212,7 @@ export function ProfileView() {
                   setEditingToken(false);
                   setTokenDraft("");
                 }}
-                className="text-xs px-3 py-1 rounded-md border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 {t("cancel")}
               </button>
@@ -1228,7 +1229,7 @@ export function ProfileView() {
                     )
                   )
                 }
-                className="inline-flex items-center gap-1 text-2xs text-[var(--accent)] hover:underline shrink-0 cursor-pointer"
+                className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 text-[var(--accent)] hover:underline shrink-0 cursor-pointer"
               >
                 <span>{t("getTokenLink")}</span>
                 <ExternalLink className="w-3 h-3" />
@@ -1252,7 +1253,7 @@ export function ProfileView() {
                 type="button"
                 disabled={deviceFlowBusy}
                 onClick={() => void startGitLabDeviceFlow()}
-                className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 shrink-0 cursor-pointer"
+                className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 font-medium bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 shrink-0 cursor-pointer"
               >
                 {t("signInWithGitLab")}
               </button>
@@ -1261,7 +1262,7 @@ export function ProfileView() {
                 type="button"
                 disabled={deviceFlowBusy}
                 onClick={() => void startGitHubDeviceFlow()}
-                className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 shrink-0 cursor-pointer"
+                className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 font-medium bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 shrink-0 cursor-pointer"
               >
                 <GitHubIcon className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
               </button>
@@ -1274,15 +1275,15 @@ export function ProfileView() {
       <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
           <div className="text-2xs  text-[var(--text-muted)]">{t("publicRepos")}</div>
-          <div className="mt-1 text-xl font-semibold">{formatCount(profile.publicRepos)}</div>
+          <div className="mt-1 text-lg font-semibold">{formatCount(profile.publicRepos)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
           <div className="text-2xs  text-[var(--text-muted)]">{t("totalStars")}</div>
-          <div className="mt-1 text-xl font-semibold">{formatCount(detail?.totalStars ?? 0)}</div>
+          <div className="mt-1 text-lg font-semibold">{formatCount(detail?.totalStars ?? 0)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
           <div className="text-2xs  text-[var(--text-muted)]">{t("followersFollowing")}</div>
-          <div className="mt-1 text-xl font-semibold">
+          <div className="mt-1 text-lg font-semibold">
             {formatCount(profile.followers)} / {formatCount(profile.following)}
           </div>
         </div>
@@ -1290,14 +1291,14 @@ export function ProfileView() {
           <div className="text-2xs  text-[var(--text-muted)]">
             {t("recentCommitsGithub").replace(/GitHub/i, providerLabel)}
           </div>
-          <div className="mt-1 text-xl font-semibold text-[var(--accent)]">{formatCount(detail?.recentCommits ?? 0)}</div>
+          <div className="mt-1 text-lg font-semibold text-[var(--accent)]">{formatCount(detail?.recentCommits ?? 0)}</div>
         </div>
         <div
           className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5"
           title={t("localTrackedCommitsTooltip")}
         >
           <div className="text-2xs  text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
-          <div className="mt-1 text-xl font-semibold text-[var(--stat-add)]">{formatCount(detail?.localCommits ?? 0)}</div>
+          <div className="mt-1 text-lg font-semibold text-[var(--stat-add)]">{formatCount(detail?.localCommits ?? 0)}</div>
         </div>
       </section>
 
@@ -1306,16 +1307,16 @@ export function ProfileView() {
         <section className="lg:col-span-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
+              <h2 className="text-xs font-semibold">{t("recentActivity")}</h2>
               {detail && (
                 <div className="flex flex-wrap items-center gap-1 text-2xs">
                   <button
                     type="button"
                     onClick={() => handleSelectYear("all")}
-                    className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
+                    className={`min-h-7 px-2 text-xs rounded-md cursor-pointer transition-colors ${
                       selectedYear ==="all" && !dateFrom && !dateTo
-                        ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)]"
-                        : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                        ? "text-[var(--accent)] font-medium"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     }`}
                   >
                     {t("allYears")}
@@ -1326,10 +1327,10 @@ export function ProfileView() {
                       type="button"
                       title={isPartial ? t("partialYearTooltip").replace(/GitHub/i, providerLabel) : undefined}
                       onClick={() => handleSelectYear(year)}
-                      className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
+                      className={`min-h-7 px-2 text-xs rounded-md cursor-pointer transition-colors ${
                         selectedYear === year
-                          ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)]"
-                          : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                          ? "text-[var(--accent)] font-medium"
+                          : "text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                       }`}
                     >
                       {isPartial ? `${year}*` : year}
@@ -1348,7 +1349,7 @@ export function ProfileView() {
               <div className="flex flex-wrap items-center gap-1 text-2xs">
                 <span
                   data-testid="activity-total-pill"
-                  className="px-2 py-0.5 rounded-full border border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/15 text-[var(--accent)] font-medium"
+                  className="text-[var(--accent)] font-medium tabular-nums"
                 >
                   {plural("commitsCountPlural", filteredActivityTotal)}
                 </span>
@@ -1358,7 +1359,7 @@ export function ProfileView() {
                     contributionStats.currentStreakEnd,
                     locale
                   )}
-                  className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                  className="text-[var(--text-muted)] tabular-nums"
                 >
                   {t("currentStreakLabel")}:{" "}
                   <strong className="text-[var(--text-primary)]">{contributionStats.currentStreak}d</strong>
@@ -1369,7 +1370,7 @@ export function ProfileView() {
                     contributionStats.longestStreakEnd,
                     locale
                   )}
-                  className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                  className="text-[var(--text-muted)] tabular-nums"
                 >
                   {t("longestStreakLabel")}:{" "}
                   <strong className="text-[var(--text-primary)]">{contributionStats.longestStreak}d</strong>
@@ -1432,7 +1433,7 @@ export function ProfileView() {
                           })
                         }
                         onClick={() => toggleSelectedDay(cell.date)}
-                        className={`w-2.5 h-2.5 rounded-[2px] cursor-pointer transition-transform hover:scale-125 ${
+                        className={`min-h-7 min-w-7 p-0 text-xs rounded-md rounded-[2px] cursor-pointer transition-transform hover:scale-125 ${
                           selectedDay === cell.date
                             ?"ring-1 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--bg-surface)]"
                             : ""
@@ -1464,7 +1465,7 @@ export function ProfileView() {
                 type="button"
                 aria-expanded={topReposOpen}
                 onClick={() => setTopReposOpen((v) => !v)}
-                className="w-full flex items-center justify-between gap-2 text-2xs cursor-pointer hover:text-[var(--accent)]"
+                className="min-h-7 px-2 text-xs rounded-md w-full flex items-center justify-between gap-2 cursor-pointer hover:text-[var(--accent)]"
               >
                 <span className="inline-flex items-center gap-1 font-semibold text-[var(--text-primary)]">
                   {topReposOpen ? (
@@ -1535,7 +1536,7 @@ export function ProfileView() {
                 type="button"
                 aria-label={t("clearSelectedDay")}
                 onClick={() => setSelectedDay(null)}
-                className="p-0.5 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                className="min-h-7 min-w-7 p-0 text-xs rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1577,9 +1578,9 @@ export function ProfileView() {
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold mr-1">{t("repositories")}</h2>
+            <h2 className="text-xs font-semibold mr-1">{t("repositories")}</h2>
             {/* Ownership Filter Pills */}
-            <div className="inline-flex items-center rounded-full border border-[var(--border-default)] bg-[var(--bg-canvas)] p-0.5">
+            <div className="inline-flex items-center gap-2">
               {(["all","mine","other"] as OwnershipFilter[]).map((o) => {
                 const active = ownershipFilter === o;
                 const label = o === "all" ? t("all") : o === "mine" ? t("mine") : t("otherRepos");
@@ -1588,9 +1589,9 @@ export function ProfileView() {
                     key={o}
                     type="button"
                     onClick={() => setOwnershipFilter(o)}
-                    className={`text-2xs px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                    className={`min-h-7 px-2 text-xs rounded-md cursor-pointer transition-colors ${
                       active
-                        ?"bg-[var(--accent-solid)]/20 text-[var(--accent)] font-medium"
+                        ? "text-[var(--accent)] font-medium"
                         : "text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     }`}
                   >
@@ -1618,10 +1619,10 @@ export function ProfileView() {
                   key={f}
                   type="button"
                   onClick={() => setRepoFilter(f)}
-                  className={`text-xs px-2 py-1 rounded-full border cursor-pointer ${
+                  className={`min-h-7 px-2 text-xs rounded-md cursor-pointer transition-colors ${
                     active
-                      ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)]"
-                      : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                      ? "text-[var(--accent)] font-medium"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                   }`}
                 >
                   {label} ({filterCounts[f]})
@@ -1633,7 +1634,7 @@ export function ProfileView() {
               <button
                 type="button"
                 onClick={() => setSelectedLanguage(null)}
-                className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full border border-[var(--accent-solid)] bg-[var(--accent-solid)]/15 text-[var(--accent)] cursor-pointer hover:bg-[var(--accent-solid-hover)]/25"
+                className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 text-[var(--accent)] cursor-pointer hover:underline"
               >
                 <span>{selectedLanguage}</span>
                 <X className="w-3 h-3" />
@@ -1642,17 +1643,18 @@ export function ProfileView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label={t("sortBy")}
+            <Select
+              ariaLabel={t("sortBy")}
+              className="w-44"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as RepoSort)}
-              className="text-xs px-2 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
-            >
-              <option value="stars">{t("sortStars")}</option>
-              <option value="pushed">{t("sortPushed")}</option>
-              <option value="name">{t("sortName")}</option>
-              <option value="forks">{t("sortForks")}</option>
-            </select>
+              onChange={(v) => setSortBy(v as RepoSort)}
+              options={[
+                { value: "stars", label: t("sortStars") },
+                { value: "pushed", label: t("sortPushed") },
+                { value: "name", label: t("sortName") },
+                { value: "forks", label: t("sortForks") },
+              ]}
+            />
 
             <div className="relative w-52">
               <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2 top-1/2 -translate-y-1/2" />
@@ -1661,7 +1663,7 @@ export function ProfileView() {
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder={t("filterReposPlaceholder")}
-                className="w-full text-xs pl-8 pr-2 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                className="min-h-8 text-xs rounded-md w-full pl-8 pr-2 bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -1684,20 +1686,20 @@ export function ProfileView() {
                           e.preventDefault();
                           openExternalUrl(r.htmlUrl);
                         }}
-                        className="text-sm font-medium text-[var(--accent)] hover:underline truncate"
+                        className="text-xs font-medium text-[var(--accent)] hover:underline truncate"
                       >
                         {r.fullName || r.repoName}
                       </a>
                     ) : (
-                      <span className="text-sm font-medium truncate">{r.fullName || r.repoName}</span>
+                      <span className="text-xs font-medium truncate">{r.fullName || r.repoName}</span>
                     )}
                     {r.isPrivate && (
-                      <span className="inline-flex items-center gap-1 text-2xs px-1 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1 text-2xs text-[var(--text-muted)]">
                         <Lock className="w-2.5 h-2.5" /> {t("privateBadge")}
                       </span>
                     )}
                     {r.isFork && (
-                      <span className="inline-flex items-center gap-1 text-2xs px-1 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1 text-2xs text-[var(--text-muted)]">
                         <GitFork className="w-2.5 h-2.5" /> {t("forkBadge")}
                       </span>
                     )}
@@ -1722,7 +1724,7 @@ export function ProfileView() {
                     <button
                       type="button"
                       onClick={() => selectOnlyRepo(r.trackedRepoId!)}
-                      className="text-xs font-medium px-3 py-1 rounded-md border border-[var(--accent-solid)]/70 bg-[var(--accent-solid)]/20 text-[var(--stat-add)] hover:bg-[var(--accent-solid-hover)]/30 cursor-pointer"
+                      className="min-h-8 px-3 text-xs rounded-md font-medium border border-[var(--accent-solid)]/70 bg-[var(--accent-solid)]/20 text-[var(--stat-add)] hover:bg-[var(--accent-solid-hover)]/30 cursor-pointer"
                     >
                       {t("tracked")} ({r.localCommits})
                     </button>
@@ -1736,7 +1738,7 @@ export function ProfileView() {
                         onClick={() =>
                           setTrackMenuRepoUrl((prev) => (prev === r.cloneUrl ? null : r.cloneUrl))
                         }
-                        className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-60 cursor-pointer"
+                        className="min-h-8 px-3 text-xs rounded-md inline-flex items-center gap-1 font-medium bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-60 cursor-pointer"
                       >
                         {trackingRepoUrl === r.cloneUrl ? t("trackingBtn") : t("track")}
                         {trackingRepoUrl !== r.cloneUrl && <ChevronDown className="w-3 h-3 opacity-80" />}
@@ -1751,7 +1753,7 @@ export function ProfileView() {
                             type="button"
                             role="menuitem"
                             onClick={() => void handleTrackRepo(r, "full")}
-                            className="w-full text-left px-2 py-2 rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                            className="min-h-8 px-3 text-xs rounded-md w-full text-left hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
                           >
                             <div className="text-xs font-medium text-[var(--text-primary)]">
                               {t("trackFullTitle")}
@@ -1764,7 +1766,7 @@ export function ProfileView() {
                             type="button"
                             role="menuitem"
                             onClick={() => void handleTrackRepo(r, "commits_only")}
-                            className="w-full text-left px-2 py-2 rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                            className="min-h-8 px-3 text-xs rounded-md w-full text-left hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
                           >
                             <div className="text-xs font-medium text-[var(--text-primary)]">
                               {t("trackCommitsOnlyTitle")}

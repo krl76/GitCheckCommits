@@ -245,8 +245,8 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">{t("addRemoteTitle")}</h2>
-          <button type="button" onClick={onClose} aria-label={t("close")} className="p-1 rounded hover:bg-[var(--bg-elevated)]">
+          <h2 className="text-xs font-semibold">{t("addRemoteTitle")}</h2>
+          <button type="button" onClick={onClose} aria-label={t("close")} className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -258,7 +258,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                 type="button"
                 aria-expanded={pickerOpen}
                 onClick={() => setPickerOpen((v) => !v)}
-                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-elevated)]/60 cursor-pointer"
+                className="min-h-8 px-3 text-xs rounded-md w-full flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-elevated)]/60 cursor-pointer"
               >
                 <span className="inline-flex items-center gap-1 font-medium text-[var(--text-primary)]">
                   {pickerOpen ? (
@@ -281,7 +281,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                       value={pickerQuery}
                       onChange={(e) => setPickerQuery(e.target.value)}
                       placeholder={t("filterProfileReposPlaceholder")}
-                      className="w-full pl-6 pr-2 py-1 text-2xs rounded bg-[var(--bg-surface)] border border-[var(--border-default)]"
+                      className="min-h-8 text-xs rounded-md w-full pl-6 pr-2 bg-[var(--bg-surface)] border border-[var(--border-control)]"
                     />
                   </div>
                   {loadingProfiles && pickerRepos.length === 0 ? (
@@ -308,7 +308,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                               setError("");
                               setPickerOpen(false);
                             }}
-                            className={`w-full px-2 py-1 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            className={`min-h-7 px-2 text-xs rounded-md w-full text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                               isPicked
                                 ?"bg-[var(--accent-solid)]/15 text-[var(--accent)]"
                                 : "hover:bg-[var(--bg-elevated)]/70"
@@ -344,7 +344,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                   type="button"
                   disabled={checking || busy}
                   onClick={() => void runProbe(url, token)}
-                  className="text-2xs text-[var(--accent)] hover:underline disabled:opacity-50"
+                  className="min-h-7 px-2 text-xs rounded-md text-[var(--accent)] hover:underline disabled:opacity-50"
                 >
                   {checking ? t("checkingAccess") : t("checkAccess")}
                 </button>
@@ -365,7 +365,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
               placeholder={t("repoUrlPlaceholder")}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? "add-remote-error" : undefined}
-              className={`w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border ${
+              className={`min-h-8 px-3 text-xs rounded-md w-full bg-[var(--bg-canvas)] border ${
                 error ? "border-[var(--stat-del)]" : "border-[var(--border-default)]"
               }`}
             />
@@ -442,7 +442,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={activePreview?.reachable && activePreview.name ? activePreview.name : t("autoDetectedFromUrl")}
-              className="w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+              className="min-h-8 px-3 text-xs rounded-md w-full bg-[var(--bg-canvas)] border border-[var(--border-control)]"
             />
           </div>
 
@@ -456,7 +456,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                 setError("");
               }}
               placeholder={t("patPlaceholder")}
-              className="w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+              className="min-h-8 px-3 text-xs rounded-md w-full bg-[var(--bg-canvas)] border border-[var(--border-control)]"
             />
           </div>
 
@@ -466,7 +466,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
               <button
                 type="button"
                 onClick={() => setCloneMode("full")}
-                className={`text-left p-2 rounded-md border transition-colors ${
+                className={`min-h-7 px-2 text-xs rounded-md text-left border transition-colors ${
                   cloneMode ==="full"
                     ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/15"
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]/60"
@@ -480,7 +480,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
               <button
                 type="button"
                 onClick={() => setCloneMode("commits_only")}
-                className={`text-left p-2 rounded-md border transition-colors ${
+                className={`min-h-7 px-2 text-xs rounded-md text-left border transition-colors ${
                   cloneMode ==="commits_only"
                     ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/15"
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]/60"
@@ -498,10 +498,10 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
         </div>
 
         <div className="flex justify-end gap-2 text-xs">
-          <button type="button" onClick={onClose} className="px-3 py-1 rounded border border-[var(--border-default)]">
+          <button type="button" onClick={onClose} className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-default)]">
             {t("cancel")}
           </button>
-          <button type="submit" disabled={busy} className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50">
+          <button type="submit" disabled={busy} className="min-h-8 px-3 text-xs rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50">
             {busy ? t("adding") : cloneMode ==="commits_only" ? t("addAndIndexCommits") : t("cloneAndIndex")}
           </button>
         </div>

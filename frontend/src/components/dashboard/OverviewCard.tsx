@@ -57,10 +57,10 @@ export const OverviewCard = memo(function OverviewCard({ onChartInstance }: { on
 
   const busFactorClass =
     busFactor === 1 && dashboard.contributors.length > 1
-      ? "border-[var(--stat-warn)]/50 bg-[var(--stat-warn)]/15 text-[var(--stat-warn)]"
+      ? "text-[var(--stat-warn)]"
       : busFactor !== null && busFactor >= 2
-      ? "border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/15 text-[var(--stat-add)]"
-      : "border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]";
+      ? "text-[var(--stat-add)]"
+      : "text-[var(--text-muted)]";
 
   // Period Trend calculation from dashboard.windowBuckets
   const pickBucketValue = (b: (typeof dashboard.windowBuckets)[number]) =>
@@ -80,16 +80,16 @@ export const OverviewCard = memo(function OverviewCard({ onChartInstance }: { on
 
   const trendClass =
     periodDeltaPct === null || periodDeltaPct === 0
-      ? "border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+      ? "text-[var(--text-muted)]"
       : periodDeltaPct > 0
-      ? "border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/15 text-[var(--stat-add)]"
-      : "border-[var(--stat-del)]/50 bg-[var(--stat-del)]/15 text-[var(--stat-del)]";
+      ? "text-[var(--stat-add)]"
+      : "text-[var(--stat-del)]";
 
   return (
     <section className="p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div>
-          <h2 className="text-sm font-semibold">{title}</h2>
+          <h2 className="text-xs font-semibold">{title}</h2>
           <p className="text-xs text-[var(--text-muted)]">
             {granPrefix} {t("fromDate")} {formatShortDate(dashboard.windowStart)} {t("toDate")} {formatShortDate(dashboard.windowEnd)}
           </p>
@@ -99,7 +99,7 @@ export const OverviewCard = memo(function OverviewCard({ onChartInstance }: { on
             <span
               data-testid="bus-factor-badge"
               title={t("busFactorTooltip")}
-              className={`inline-flex items-center px-2 py-0.5 rounded-full border font-medium ${busFactorClass}`}
+              className={`font-medium tabular-nums ${busFactorClass}`}
             >
               {t("busFactorLabel")}: {busFactor} ({t("topAuthorLabel")} {topSharePct}%)
             </span>
@@ -108,7 +108,7 @@ export const OverviewCard = memo(function OverviewCard({ onChartInstance }: { on
             <span
               data-testid="period-trend-badge"
               title={t("periodTrendTooltip")}
-              className={`inline-flex items-center px-2 py-0.5 rounded-full border font-medium ${trendClass}`}
+              className={`font-medium tabular-nums ${trendClass}`}
             >
               {periodDeltaPct > 0 ? `+${periodDeltaPct}%` : `${periodDeltaPct}%`}
             </span>

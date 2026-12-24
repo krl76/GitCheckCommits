@@ -26,7 +26,7 @@ export function WhatsNewModal({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold flex items-center gap-1">
+            <h2 className="text-xs font-semibold flex items-center gap-1">
               <Sparkles className="w-4 h-4 text-[var(--accent)]" />
               {t("whatsNewTitle")}
             </h2>
@@ -34,7 +34,7 @@ export function WhatsNewModal({
               {t("whatsNewDesc")} <span className="font-mono">{version}</span>
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label={t("close")} className="p-1 rounded hover:bg-[var(--bg-elevated)]">
+          <button type="button" onClick={onClose} aria-label={t("close")} className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -42,14 +42,14 @@ export function WhatsNewModal({
           <button
             type="button"
             onClick={() => openExternalUrl(url)}
-            className="px-3 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
+            className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
           >
             {t("viewReleaseNotes")}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1 rounded bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] font-medium"
+            className="min-h-8 px-3 text-xs rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] font-medium"
           >
             {t("close")}
           </button>

@@ -127,7 +127,7 @@ export function ProfileCompareView() {
 
   if (selectedProfiles.length < 2) {
     return (
-      <div className="h-full flex items-center justify-center text-sm text-[var(--text-muted)]">
+      <div className="h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
         {t("selectProfilesToCompare")}
       </div>
     );
@@ -153,14 +153,14 @@ export function ProfileCompareView() {
           type="button"
           onClick={handleSyncAll}
           disabled={anySyncing}
-          className="inline-flex items-center gap-1 text-xs px-3 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
+          className="min-h-8 px-3 text-xs rounded-md inline-flex items-center gap-1 border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] disabled:opacity-60 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${anySyncing ?"animate-spin" :""}`} /> {t("syncAll")}
         </button>
       </section>
 
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-2">
-        <h2 className="text-sm font-semibold">{t("compareProfiles")}</h2>
+        <h2 className="text-xs font-semibold">{t("compareProfiles")}</h2>
         <EChartBox option={chartOption} className="w-full h-64" />
       </section>
 
@@ -191,14 +191,14 @@ export function ProfileCompareView() {
                   )}
                   <div className="min-w-0">
                     <div className="flex items-center gap-1">
-                      <span className="text-sm font-semibold truncate">@{p.login}</span>
+                      <span className="text-xs font-semibold truncate">@{p.login}</span>
                       {p.provider ==="gitlab" && (
                         <span className="px-1 py-0.5 text-2xs font-semibold  rounded bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] border border-[var(--provider-gitlab)]/40 shrink-0">
                           GL
                         </span>
                       )}
                       {p.isSelf && (
-                        <span className="px-1 py-0.5 text-2xs font-semibold  rounded-full bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/50">
+                        <span className="text-2xs font-semibold text-[var(--stat-add)]">
                           {t("me")}
                         </span>
                       )}
@@ -212,19 +212,19 @@ export function ProfileCompareView() {
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
                     <div className="text-2xs text-[var(--text-muted)]">{t("publicRepos")}</div>
-                    <div className="font-semibold text-sm">{formatCount(p.publicRepos)}</div>
+                    <div className="font-semibold text-xs">{formatCount(p.publicRepos)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
                     <div className="text-2xs text-[var(--text-muted)]">{t("totalStars")}</div>
-                    <div className="font-semibold text-sm">{formatCount(detail?.totalStars ?? 0)}</div>
+                    <div className="font-semibold text-xs">{formatCount(detail?.totalStars ?? 0)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
                     <div className="text-2xs text-[var(--text-muted)]">{t("forks")}</div>
-                    <div className="font-semibold text-sm">{formatCount(detail?.totalForks ?? 0)}</div>
+                    <div className="font-semibold text-xs">{formatCount(detail?.totalForks ?? 0)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
                     <div className="text-2xs text-[var(--text-muted)]">{t("followersFollowing")}</div>
-                    <div className="font-semibold text-sm">
+                    <div className="font-semibold text-xs">
                       {formatCount(p.followers)} / {formatCount(p.following)}
                     </div>
                   </div>
@@ -235,13 +235,13 @@ export function ProfileCompareView() {
                         p.provider ==="gitlab" ?"GitLab" :"GitHub"
                       )}
                     </div>
-                    <div className="font-semibold text-sm text-[var(--accent)]">
+                    <div className="font-semibold text-xs text-[var(--accent)]">
                       {formatCount(detail?.recentCommits ?? 0)}
                     </div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
                     <div className="text-2xs text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
-                    <div className="font-semibold text-sm text-[var(--stat-add)]">
+                    <div className="font-semibold text-xs text-[var(--stat-add)]">
                       {formatCount(detail?.localCommits ?? 0)}
                     </div>
                   </div>
@@ -256,7 +256,7 @@ export function ProfileCompareView() {
               <button
                 type="button"
                 onClick={() => selectOnlyProfile(p.id)}
-                className="w-full text-xs font-medium py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] cursor-pointer"
+                className="min-h-7 px-2 text-xs rounded-md w-full font-medium border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)] cursor-pointer"
               >
                 {t("viewProfile")}
               </button>

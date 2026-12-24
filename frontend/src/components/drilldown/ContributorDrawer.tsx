@@ -115,11 +115,11 @@ export function ContributorDrawer() {
                   candidates={detail.summary.avatarCandidates}
                   onlineEnabled={avatarsOnlineEnabled}
                   sizeClass="w-10 h-10"
-                  textSizeClass="text-sm"
+                  textSizeClass="text-xs"
                 />
                 <div>
                   <Dialog.Title asChild>
-                  <h2 className="text-base font-semibold">{detail.summary.displayName}</h2>
+                  <h2 className="text-xs font-semibold">{detail.summary.displayName}</h2>
                 </Dialog.Title>
                   <div className="text-xs text-[var(--text-muted)]">{detail.summary.primaryEmail}</div>
                   <div className="text-xs flex gap-3 mt-1">
@@ -147,14 +147,14 @@ export function ContributorDrawer() {
                 </div>
               </div>
             ) : error ? (
-              <div className="text-sm text-[var(--stat-del)]">{t("failedToLoadContributor")}</div>
+              <div className="text-xs text-[var(--stat-del)]">{t("failedToLoadContributor")}</div>
             ) : (
-              <Dialog.Title className="text-sm text-[var(--text-muted)]">{t("loadingContributor")}</Dialog.Title>
+              <Dialog.Title className="text-xs text-[var(--text-muted)]">{t("loadingContributor")}</Dialog.Title>
             )}
             <button
               onClick={() => setActiveAuthorKey(null)}
               aria-label={t("close")}
-              className="p-1 rounded hover:bg-[var(--bg-elevated)]"
+              className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -192,7 +192,7 @@ export function ContributorDrawer() {
                 aria-controls={`drawer-panel-${tabKey}`}
                 tabIndex={tab === tabKey ? 0 : -1}
                 onClick={() => setTab(tabKey)}
-                className={`py-2 border-b-2 font-medium ${
+                className={`min-h-8 px-3 text-xs rounded-md border-b-2 font-medium ${
                   tab === tabKey ?"border-[var(--accent-solid)] text-[var(--text-primary)]" :"border-transparent text-[var(--text-muted)]"
                 }`}
               >
@@ -215,7 +215,7 @@ export function ContributorDrawer() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t("searchCommitPlaceholder")}
-                  className="w-full pl-8 pr-3 py-1 min-h-7 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)]"
+                  className="min-h-8 text-xs rounded-md w-full pl-8 pr-3 bg-[var(--bg-surface)] border border-[var(--border-control)]"
                 />
               </div>
             )}
@@ -244,7 +244,7 @@ export function ContributorDrawer() {
                           onClick={() => setExpanded((e) => ({ ...e, [key]: !e[key] }))}
                           aria-expanded={isOpen}
                           aria-controls={`${domKey}-files`}
-                          className="w-full text-left flex items-start justify-between gap-2 cursor-pointer"
+                          className="min-h-7 px-2 text-xs rounded-md w-full text-left flex items-start justify-between gap-2 cursor-pointer"
                         >
                           <span className="flex items-start gap-1 min-w-0">
                             {isOpen ? <ChevronDown className="w-3.5 h-3.5 mt-0.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 mt-0.5 shrink-0" />}

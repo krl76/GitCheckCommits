@@ -76,15 +76,15 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
         className="w-full max-w-xl max-h-[85vh] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex flex-col"
       >
         <div className="p-4 border-b border-[var(--border-default)] flex items-center justify-between">
-          <h2 className="text-sm font-semibold">{t("noiseFilterRulesTitle")}</h2>
+          <h2 className="text-xs font-semibold">{t("noiseFilterRulesTitle")}</h2>
           <div className="flex items-center gap-2">
             <button
               onClick={() => void handleReset()}
-              className="text-xs px-2 py-1 rounded border border-[var(--border-default)] flex items-center gap-1"
+              className="min-h-7 px-2 text-xs rounded-md border border-[var(--border-default)] flex items-center gap-1"
             >
               <RotateCcw className="w-3 h-3" /> {t("resetPresets")}
             </button>
-            <button onClick={onClose} aria-label={t("close")} className="p-1 rounded hover:bg-[var(--bg-elevated)]">
+            <button onClick={onClose} aria-label={t("close")} className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)]">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -115,9 +115,9 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
               onChange={(e) => setNewPattern(e.target.value)}
               onKeyDown={(e) => e.key ==="Enter" && addPattern()}
               placeholder={t("addGlobPatternPlaceholder")}
-              className="flex-1 px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono"
+              className="min-h-8 px-3 text-xs rounded-md flex-1 bg-[var(--bg-canvas)] border border-[var(--border-control)] font-mono"
             />
-            <button onClick={addPattern} className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] flex items-center gap-1">
+            <button onClick={addPattern} className="min-h-8 px-3 text-xs rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] flex items-center gap-1">
               <Plus className="w-3.5 h-3.5" /> {t("add")}
             </button>
           </div>
@@ -141,7 +141,7 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
                 {!r.isPreset && (
                   <button
                     onClick={() => void saveAndApply(rules.filter((_, i) => i !== idx))}
-                    className="text-[var(--stat-del)] p-1"
+                    className="min-h-7 px-2 text-xs rounded-md text-[var(--stat-del)]"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

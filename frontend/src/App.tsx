@@ -228,7 +228,7 @@ export function App() {
                   <span className="font-semibold text-[var(--text-primary)] truncate">
                     {t("syncingRepoLabel")} {repo?.name ?? `#${id}`}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-2xs font-medium  bg-[var(--accent-solid)]/20 text-[var(--accent)] border border-[var(--accent-solid)]/40">
+                  <span className="text-2xs font-medium text-[var(--accent)]">
                     {stageLabel(progress.stage)}
                   </span>
                   {progress.processedCommits > 0 && (
@@ -253,7 +253,7 @@ export function App() {
             <button
               type="button"
               onClick={() => void api.cancelSync(id).catch((err) => setToast(String(err)))}
-              className="shrink-0 px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--stat-del)] hover:border-[var(--stat-del)]/60 cursor-pointer"
+              className="min-h-7 px-2 text-xs rounded-md shrink-0 border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--stat-del)] hover:border-[var(--stat-del)]/60 cursor-pointer"
             >
               {t("cancel")}
             </button>
@@ -315,7 +315,7 @@ export function App() {
                   type="button"
                   disabled={installingUpdate}
                   onClick={() => void installUpdate()}
-                  className="px-2 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50"
+                  className="min-h-7 px-2 text-xs rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium disabled:opacity-50"
                 >
                   {installingUpdate ? t("updating") : t("updateAndRestart")}
                 </button>
@@ -323,7 +323,7 @@ export function App() {
                   type="button"
                   aria-label={t("dismissUpdate")}
                   onClick={dismissUpdate}
-                  className="px-1 py-0.5 rounded hover:bg-[var(--bg-elevated)] text-sm leading-none"
+                  className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)] leading-none"
                 >
                   ×
                 </button>
@@ -343,7 +343,7 @@ export function App() {
                 <span>{gitStatus.versionWarning}</span>
               )}
             </div>
-            <button onClick={() => setSettingsOpen(true)} className="px-2 py-1 rounded border border-[var(--stat-del)]/60">
+            <button onClick={() => setSettingsOpen(true)} className="min-h-7 px-2 text-xs rounded-md border border-[var(--stat-del)]/60">
               {t("openSettings")}
             </button>
           </div>
@@ -374,14 +374,14 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setAddRemoteOpen(true)}
-                className="px-3 py-1 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] text-xs font-medium"
+                className="min-h-8 px-3 text-xs rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] font-medium"
               >
                 {t("emptyAddRepo")}
               </button>
               <button
                 type="button"
                 onClick={() => setAddProfileOpen(true)}
-                className="px-3 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-xs font-medium"
+                className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] font-medium"
               >
                 {t("emptyAddProfile")}
               </button>

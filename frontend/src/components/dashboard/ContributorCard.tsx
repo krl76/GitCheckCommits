@@ -92,7 +92,7 @@ export function ContributorCard({
         type="button"
         onClick={onSelect}
         aria-label={t("openContributorDetails").replace("{name}", contributor.displayName)}
-        className="absolute inset-0 z-0 rounded-lg cursor-pointer"
+        className="min-h-7 px-2 text-xs rounded-md absolute inset-0 z-0 cursor-pointer"
       />
       <div className="flex items-start justify-between gap-2 mb-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -103,7 +103,7 @@ export function ContributorCard({
             onlineEnabled={avatarsOnline}
           />
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-[var(--accent)] truncate">{contributor.displayName}</div>
+            <div className="text-xs font-semibold text-[var(--accent)] truncate">{contributor.displayName}</div>
             <div className="text-xs flex flex-wrap items-center gap-2 mt-0.5">
               <span className="text-[var(--text-muted)]">{plural("commitsCountPlural", contributor.commits)}</span>
               {!commitsOnly && (
@@ -117,7 +117,7 @@ export function ContributorCard({
         </div>
 
         <div ref={menuContainerRef} className="relative z-10 flex items-center gap-1 shrink-0">
-          <span className="text-xs font-medium px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
+          <span className="text-xs font-medium text-[var(--text-muted)]">
             #{contributor.rank}
           </span>
           <button
@@ -127,7 +127,7 @@ export function ContributorCard({
             }}
             title={t("cardActions")}
             aria-busy={saving || undefined}
-            className="p-1 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
+            className="min-h-7 min-w-7 p-0 text-xs rounded-md inline-flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]"
           >
             {justSaved ? (
               <Check className="w-4 h-4 text-[var(--stat-add)]" aria-hidden="true" />
@@ -145,7 +145,7 @@ export function ContributorCard({
                   setMenuOpen(false);
                   onSelect();
                 }}
-                className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]"
+                className="min-h-8 px-3 text-xs rounded-md w-full text-left hover:bg-[var(--bg-elevated)]"
               >
                 {t("viewDetails")}
               </button>
@@ -154,11 +154,11 @@ export function ContributorCard({
                   setMenuOpen(false);
                   onMergeAlias();
                 }}
-                className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]"
+                className="min-h-8 px-3 text-xs rounded-md w-full text-left hover:bg-[var(--bg-elevated)]"
               >
                 {t("mergeAlias")}
               </button>
-              <button onClick={handleSaveCardPNG} className="w-full text-left px-3 py-1 hover:bg-[var(--bg-elevated)]">
+              <button onClick={handleSaveCardPNG} className="min-h-8 px-3 text-xs rounded-md w-full text-left hover:bg-[var(--bg-elevated)]">
                 {t("exportCardPng")}
               </button>
             </div>

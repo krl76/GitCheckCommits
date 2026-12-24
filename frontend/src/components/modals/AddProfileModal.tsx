@@ -76,14 +76,14 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">
+          <h2 className="text-xs font-semibold">
             {isGitLab ? t("addGitLabProfileTitle") : t("addProfileTitle")}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={t("close")}
-            className="p-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer"
+            className="min-h-7 px-2 text-xs rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -99,7 +99,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
             role="tab"
             aria-selected={!isGitLab}
             onClick={() => setProvider("github")}
-            className={`py-1 px-2 rounded transition-colors cursor-pointer ${
+            className={`min-h-7 px-2 text-xs rounded-md transition-colors cursor-pointer ${
               !isGitLab
                 ?"bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-sm"
                 :"text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
@@ -112,7 +112,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
             role="tab"
             aria-selected={isGitLab}
             onClick={() => setProvider("gitlab")}
-            className={`py-1 px-2 rounded transition-colors cursor-pointer ${
+            className={`min-h-7 px-2 text-xs rounded-md transition-colors cursor-pointer ${
               isGitLab
                 ?"bg-[var(--provider-gitlab)]/20 text-[var(--provider-gitlab)] shadow-sm"
                 :"text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
@@ -131,7 +131,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                 type="button"
                 disabled={deviceFlowBusy}
                 onClick={() => void startGitLabDeviceFlow()}
-                className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2 px-3 rounded-md bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 cursor-pointer"
+                className="min-h-8 px-3 text-xs rounded-md w-full flex items-center justify-center gap-2 font-medium bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-[var(--accent-fg)] disabled:opacity-50 cursor-pointer"
               >
                 <span>{t("signInWithGitLab")}</span>
               </button>
@@ -140,7 +140,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                 type="button"
                 disabled={deviceFlowBusy}
                 onClick={() => void startGitHubDeviceFlow()}
-                className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2 px-3 rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
+                className="min-h-8 px-3 text-xs rounded-md w-full flex items-center justify-center gap-2 font-medium bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
               >
                 <GitHubIcon className="w-4 h-4 shrink-0" />
                 <span>{t("signInWithGitHub")}</span>
@@ -165,7 +165,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                   onChange={(e) => setLogin(e.target.value)}
                   placeholder={isGitLab ? t("gitlabUsernamePlaceholder") : t("usernameOrUrlPlaceholder")}
                   autoFocus
-                  className="w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                  className="min-h-8 px-3 text-xs rounded-md w-full bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
                 />
               </div>
 
@@ -177,7 +177,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                   <button
                     type="button"
                     onClick={() => openExternalUrl(getPatCreationUrl(provider, login))}
-                    className="inline-flex items-center gap-1 text-2xs text-[var(--accent)] hover:underline shrink-0 cursor-pointer"
+                    className="min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 text-[var(--accent)] hover:underline shrink-0 cursor-pointer"
                   >
                     <span>{t("getTokenLink")}</span>
                     <ExternalLink className="w-3 h-3" />
@@ -189,7 +189,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                   placeholder={isGitLab ? t("gitlabPatPlaceholder") : t("patOptionalPlaceholder")}
-                  className="w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                  className="min-h-8 px-3 text-xs rounded-md w-full bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
                 />
               </div>
 
@@ -209,14 +209,14 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  className="min-h-8 px-3 text-xs rounded-md border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] cursor-pointer"
                 >
                   {t("cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={!login.trim() || saving}
-                  className="px-3 py-1 rounded bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
+                  className="min-h-8 px-3 text-xs rounded-md bg-[var(--accent-solid)] text-[var(--accent-fg)] font-medium hover:bg-[var(--accent-solid-hover)] disabled:opacity-50 cursor-pointer"
                 >
                   {t("addBtn")}
                 </button>

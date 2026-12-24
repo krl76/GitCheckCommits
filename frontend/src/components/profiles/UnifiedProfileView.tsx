@@ -461,7 +461,7 @@ export function UnifiedProfileView() {
 
   if (!unified) {
     return (
-      <div className="h-full flex items-center justify-center text-sm text-[var(--text-muted)]">
+      <div className="h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
         {t("selectProfileHint")}
       </div>
     );
@@ -520,7 +520,7 @@ export function UnifiedProfileView() {
   return (
     <div className="max-w-6xl mx-auto space-y-5">
       {/* Header card */}
-      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 flex flex-wrap items-start justify-between gap-4">
+      <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4 min-w-0">
           {syntheticProfile.avatarUrl ? (
             <img
@@ -529,14 +529,14 @@ export function UnifiedProfileView() {
               className="w-16 h-16 rounded-full object-cover border border-[var(--border-default)] shrink-0"
             />
           ) : (
-            <div className="w-16 h-16 rounded-full bg-[var(--accent-quiet)] text-[var(--text-primary)] flex items-center justify-center text-xl font-bold shrink-0">
+            <div className="w-16 h-16 rounded-full bg-[var(--accent-quiet)] text-[var(--text-primary)] flex items-center justify-center text-lg font-bold shrink-0">
               {getInitials(unified.displayName)}
             </div>
           )}
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight truncate">{unified.displayName}</h1>
-              <span className="px-2 py-0.5 text-2xs font-bold  rounded-full bg-[var(--accent-quiet)] text-[var(--text-primary)] border border-[var(--accent)]/40">
+              <h1 className="text-lg font-bold tracking-tight truncate">{unified.displayName}</h1>
+              <span className="text-2xs font-bold text-[var(--text-muted)]">
                 {badgeLabel}
               </span>
             </div>
@@ -549,10 +549,8 @@ export function UnifiedProfileView() {
                     key={m.id}
                     type="button"
                     onClick={() => selectOnlyProfile(m.id)}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-medium border cursor-pointer transition-colors ${
-                      isGL
-                        ?"border-[var(--provider-gitlab)]/40 bg-[var(--provider-gitlab)]/10 text-[var(--provider-gitlab)] hover:bg-[var(--provider-gitlab)]/20"
-                        : "border-[var(--accent-solid)]/40 bg-[var(--accent-solid)]/10 text-[var(--accent)] hover:bg-[var(--accent-solid-hover)]/20"
+                    className={`min-h-7 px-2 text-xs rounded-md inline-flex items-center gap-1 font-medium cursor-pointer hover:underline ${
+                      isGL ? "text-[var(--provider-gitlab)]" : "text-[var(--accent)]"
                     }`}
                   >
                     <span className="text-2xs font-bold  opacity-80">
@@ -570,7 +568,7 @@ export function UnifiedProfileView() {
           <button
             type="button"
             onClick={() => setWrappedOpen(true)}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-medium bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] cursor-pointer"
+            className="min-h-8 px-3 text-xs rounded-md inline-flex items-center gap-1 font-medium bg-[var(--accent-solid)] text-[var(--accent-fg)] hover:bg-[var(--accent-solid-hover)] cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
             {t("wrappedBtn")}
@@ -579,7 +577,7 @@ export function UnifiedProfileView() {
             type="button"
             onClick={handleRefreshAll}
             disabled={anySyncing}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-medium border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] disabled:opacity-50 cursor-pointer"
+            className="min-h-8 px-3 text-xs rounded-md inline-flex items-center gap-1 font-medium border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${anySyncing ?"animate-spin" :""}`} />
             {t("syncAll")}
@@ -587,7 +585,7 @@ export function UnifiedProfileView() {
           <button
             type="button"
             onClick={() => void deleteUnifiedProfile(unified.id)}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-medium border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--stat-del)] hover:border-[var(--stat-del)]/60 cursor-pointer"
+            className="min-h-8 px-3 text-xs rounded-md inline-flex items-center gap-1 font-medium border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--stat-del)] hover:border-[var(--stat-del)]/60 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             {t("remove")}
@@ -609,17 +607,17 @@ export function UnifiedProfileView() {
             className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3"
           >
             <div className="text-2xs text-[var(--text-muted)] truncate">{kpi.label}</div>
-            <div className="text-xl font-bold mt-0.5 tabular-nums">{kpi.value}</div>
+            <div className="text-lg font-bold mt-0.5 tabular-nums">{kpi.value}</div>
           </div>
         ))}
       </div>
 
       {/* Combined Activity + Year Pills + Heatmap + ECharts */}
-      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-4">
+      <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
-            <span className="px-2 py-0.5 rounded-full text-2xs font-medium bg-[var(--accent-solid)]/20 text-[var(--stat-add)] border border-[var(--accent-solid)]/40 tabular-nums">
+            <h2 className="text-xs font-semibold">{t("recentActivity")}</h2>
+            <span className="text-2xs font-medium text-[var(--stat-add)] tabular-nums">
               {plural("contributionsCountPlural", combinedTotalCommits)}
             </span>
             {loadingYear && <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />}
@@ -646,10 +644,10 @@ export function UnifiedProfileView() {
                       setSelectedYear(yr);
                       setSelectedDay(null);
                     }}
-                    className={`px-2 py-0.5 text-2xs rounded-full border cursor-pointer ${
+                    className={`min-h-7 px-2 text-xs rounded-md cursor-pointer transition-colors ${
                       active
-                        ?"border-[var(--accent-solid)] bg-[var(--accent-solid)]/20 text-[var(--accent)] font-medium"
-                        : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                        ? "text-[var(--accent)] font-medium"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
                     }`}
                   >
                     {yr === "all" ? t("allYears") : yr}
@@ -682,7 +680,7 @@ export function UnifiedProfileView() {
                       tabIndex={cell.date === (focusedHeatDate ?? contributionStats.weeks.flat().find(Boolean)?.date) ? 0 : -1}
                       onFocus={() => setFocusedHeatDate(cell.date)}
                       onClick={() => setSelectedDay((prev) => (prev === cell.date ? null : cell.date))}
-                      className={`w-[11px] h-[11px] rounded-[2px] cursor-pointer transition-transform hover:scale-125 ${
+                      className={`min-h-7 min-w-7 p-0 text-xs rounded-md rounded-[2px] cursor-pointer transition-transform hover:scale-125 ${
                         selectedDay === cell.date ?"ring-1 ring-[var(--accent)]" :""
                       }`}
                       style={{
@@ -710,7 +708,7 @@ export function UnifiedProfileView() {
                 <button
                   type="button"
                   onClick={() => setSelectedDay(null)}
-                  className="text-[var(--accent)] hover:underline cursor-pointer"
+                  className="min-h-7 px-2 text-xs rounded-md text-[var(--accent)] hover:underline cursor-pointer"
                 >
                   {t("clearFilter")}
                 </button>
@@ -739,8 +737,8 @@ export function UnifiedProfileView() {
         {/* Languages column: split into Year + All repos */}
         <div className="space-y-4">
           {selectedYear !=="all" && (
-            <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
-              <h2 className="text-sm font-semibold">
+            <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
+              <h2 className="text-xs font-semibold">
                 {t("languages")} ({selectedYear})
               </h2>
               {yearLanguages && yearLanguages.items.length > 0 ? (
@@ -777,8 +775,8 @@ export function UnifiedProfileView() {
             </div>
           )}
 
-          <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
-            <h2 className="text-sm font-semibold">
+          <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
+            <h2 className="text-xs font-semibold">
               {t("languages")} ({t("allReposLabel")})
             </h2>
             {allRepoLanguages.items.length > 0 ? (
@@ -816,9 +814,9 @@ export function UnifiedProfileView() {
         </div>
 
         {/* Combined Repositories list */}
-        <div className="lg:col-span-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
+        <div className="lg:col-span-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">
+            <h2 className="text-xs font-semibold">
               {t("repositories")} ({filteredRepos.length})
             </h2>
             <div className="relative">
@@ -828,7 +826,7 @@ export function UnifiedProfileView() {
                 value={repoFilter}
                 onChange={(e) => setRepoFilter(e.target.value)}
                 placeholder={t("filterReposPlaceholder")}
-                className="text-xs pl-8 pr-2 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)] w-52"
+                className="min-h-8 text-xs rounded-md pl-8 pr-2 bg-[var(--bg-canvas)] border border-[var(--border-control)] text-[var(--text-primary)]"
               />
             </div>
           </div>
@@ -861,17 +859,17 @@ export function UnifiedProfileView() {
                         <button
                           type="button"
                           onClick={() => r.htmlUrl && openExternalUrl(r.htmlUrl)}
-                          className="text-xs font-semibold text-[var(--accent)] hover:underline truncate cursor-pointer"
+                          className="min-h-7 px-2 text-xs rounded-md font-semibold text-[var(--accent)] hover:underline truncate cursor-pointer"
                         >
                           {r.fullName || r.repoName}
                         </button>
                         {r.isPrivate && (
-                          <span className="inline-flex items-center gap-0.5 text-2xs px-1 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
+                          <span className="inline-flex items-center gap-0.5 text-2xs text-[var(--text-muted)]">
                             <Lock className="w-2.5 h-2.5" /> {t("privateBadge")}
                           </span>
                         )}
                         {r.isFork && (
-                          <span className="text-2xs px-1 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
+                          <span className="text-2xs text-[var(--text-muted)]">
                             {t("forkBadge")}
                           </span>
                         )}
@@ -899,7 +897,7 @@ export function UnifiedProfileView() {
                       type="button"
                       disabled={isTracking}
                       onClick={() => void handleTrackRepo(r)}
-                      className={`shrink-0 inline-flex items-center gap-1 text-2xs px-2 py-1 rounded-md border cursor-pointer disabled:opacity-50 ${
+                      className={`min-h-7 px-2 text-xs rounded-md shrink-0 inline-flex items-center gap-1 border cursor-pointer disabled:opacity-50 ${
                         r.trackedRepoId
                           ?"border-[var(--accent-solid)]/50 bg-[var(--accent-solid)]/15 text-[var(--stat-add)]"
                           : "border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--accent)]"

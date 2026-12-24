@@ -17,8 +17,18 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 12px;
-  /* 11px — metadata only, never body copy */
+  /*
+   * Three sizes, no more: 11 metadata, 13 interface, 18 screen titles and KPI
+   * figures. text-sm / text-base / text-xl / text-2xl are gone from the source
+   * (type-scale.test.ts fails if they come back); only the Wrapped poster
+   * template keeps its own display sizes because it is an exported image.
+   */
   --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.3;
   /* the only easing curve used for UI transitions */
   --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
   /*
