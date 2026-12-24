@@ -536,7 +536,13 @@ export const Sidebar = memo(function Sidebar({
               </div>
             </div>
           </button>
-          <div className={`flex items-center gap-1 ${busy ?"opacity-100" :"opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
+          {/* Overlay, not a flex sibling: while hidden these buttons used to
+              reserve ~60px and truncate every repository name. */}
+          <div
+            className={`absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 rounded-md bg-[var(--bg-surface)] group-hover:bg-[var(--bg-elevated)] group-focus-within:bg-[var(--bg-elevated)] ${
+              busy ?"opacity-100" :"opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            }`}
+          >
             <button
               onClick={() => void handleRevealRepo(r.id)}
               title={r.sourceType === "remote" ? `${t("sidebarRevealCache")} (${r.cachePath})` : `${t("sidebarRevealFolder")} (${r.cachePath})`}
@@ -667,7 +673,7 @@ export const Sidebar = memo(function Sidebar({
   const suggestionCount = aliases?.suggestions?.length ?? 0;
 
   return (
-    <aside className="w-56 lg:w-64 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col shrink-0">
+    <aside className="w-60 lg:w-72 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col shrink-0">
       <div className="px-3 py-3 border-b border-[var(--border-default)] flex items-center justify-between">
         <span className="font-semibold text-sm tracking-tight">GitCheckCommits</span>
         <button onClick={() => setCollapsed(true)} className="p-1 min-w-7 min-h-7 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]">
@@ -780,7 +786,11 @@ export const Sidebar = memo(function Sidebar({
                 className="w-full text-2xs pl-6 pr-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
               />
             </div>
-            <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-default)]">
+            {/*
+              Chips size to their label and wrap: with a fixed 4-column grid the
+              Russian labels ("Локальный", "Удалённый") were clipped mid-word.
+            */}
+            <div className="flex flex-wrap gap-1 p-0.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-default)]">
               {(["all","local","remote","errors"] as const).map((chip) => {
                 const active = repoQuickFilter === chip;
                 const label =
@@ -791,10 +801,10 @@ export const Sidebar = memo(function Sidebar({
                     type="button"
                     title={label}
                     onClick={() => setRepoQuickFilter(chip)}
-                    className={`text-2xs py-1 px-1 rounded truncate cursor-pointer transition-colors ${
+                    className={`text-2xs py-1 px-2 rounded whitespace-nowrap cursor-pointer transition-colors min-h-7 inline-flex items-center ${
                       active
                         ?"bg-[var(--accent-solid)]/20 text-[var(--accent)] font-medium"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)] min-w-7 min-h-7 inline-flex items-center justify-center"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {label}
@@ -1023,7 +1033,7 @@ export const Sidebar = memo(function Sidebar({
                   </div>
                 )}
                 {renamingGroupId !== g.id && (
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 shrink-0">
+                  <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 rounded-md bg-[var(--bg-surface)] group-hover:bg-[var(--bg-elevated)] group-focus-within:bg-[var(--bg-elevated)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                     <button
                       type="button"
                       onClick={() => {
