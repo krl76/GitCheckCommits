@@ -764,3 +764,20 @@ func TestAggregateEventsSkipsHugeUnresolvedPushes(t *testing.T) {
 		t.Fatalf("activity = %v total = %d, want 4 on 2026-03-11", got, total)
 	}
 }
+
+func TestAggregateEventsCountsPushWithoutOwnCommits(t *testing.T) {
+	events := []glEvent{
+		{
+			ActionName: "pushed to",
+			ProjectID:  5,
+			CreatedAt:  "2026-03-10T10:00:00Z",
+			PushData:   &glPushData{Action: "pushed", RefType: "branch", Ref: "dev", CommitFrom: "a", CommitTo: "b", CommitCount: 40},
+		},
+	}
+	// the push resolves, but none of its commits belong to the profile owner:
+	// the day still counts as active, one push, not forty commits
+	activity, total, _ := aggregateEventsWithResolver(events, 0, func(glEvent) ([]glPushCommit, bool) { return nil, true })
+	if len(activity) != 1 || activity[0].DayBucket != "2026-03-10" || activity[0].Commits != 1 || total != 1 {
+		t.Fatalf("activity = %+v total = %d, want one push on 2026-03-10", activity, total)
+	}
+}

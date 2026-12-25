@@ -674,7 +674,13 @@ func aggregateEventsWithResolver(events []glEvent, filterYear int, resolve func(
 							addCommits(authoredUTC.Format("2006-01-02"), ev.ProjectID, 1)
 							counted++
 						}
-						_ = counted
+						// GitLab's own calendar counts the push itself, so a day
+						// where the user only pushed teammates' branches is still
+						// an active day. Without this the calendar emptied out:
+						// 21 days instead of the 152 days GitLab shows for 2026.
+						if counted == 0 {
+							addCommits(day, ev.ProjectID, 1)
+						}
 						continue
 					}
 				}
