@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -168,11 +169,14 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 		}
 	}
 
-	pushed := c.prefetchPushCommits(ctx, base, tok, rawEvents, c.authorMatcher(ctx, base, tok, rawUser, isAuthedSelf))
-	out.Activity, _, _ = aggregateEventsWithResolver(rawEvents, 0, func(ev glEvent) ([]glPushCommit, bool) {
-		commits, ok := pushed[pushCacheKey(ev)]
-		return commits, ok
-	})
+	// GitLab's own calendar is authoritative when the instance has it; the
+	// event feed is the fallback for older instances and the source of the
+	// merge request / issue counters either way.
+	if cal, ok := c.fetchContributionCalendar(ctx, base, tok, rawUser.Username); ok {
+		out.Activity = mergeCalendarActivity(cal, rawEvents)
+		return out, nil
+	}
+	out.Activity, _, _ = aggregateEventsWithOffset(rawEvents, 0, 0)
 	return out, nil
 }
 
@@ -186,7 +190,7 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, usernam
 	base := c.resolveBaseURL(baseURL)
 	tok := strings.TrimSpace(token)
 
-	rawUser, isAuthedSelf, err := c.resolveUser(ctx, base, username, tok)
+	rawUser, _, err := c.resolveUser(ctx, base, username, tok)
 	if err != nil {
 		return out, err
 	}
@@ -214,13 +218,15 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, usernam
 		}
 	}
 
-	pushed := c.prefetchPushCommits(ctx, base, tok, allEvents, c.authorMatcher(ctx, base, tok, rawUser, isAuthedSelf))
-
+	// The calendar only covers the last twelve months, so a year view counts
+	// the event feed with the same rule the calendar uses, bucketed in the
+	// user's timezone (taken from the calendar, 0 when the instance has none).
+	offset := 0
+	if cal, ok := c.fetchContributionCalendar(ctx, base, tok, rawUser.Username); ok {
+		offset = cal.UTCOffset
+	}
 	var projectCommits map[int64]int
-	out.Activity, out.Total, projectCommits = aggregateEventsWithResolver(allEvents, year, func(ev glEvent) ([]glPushCommit, bool) {
-		commits, ok := pushed[pushCacheKey(ev)]
-		return commits, ok
-	})
+	out.Activity, out.Total, projectCommits = aggregateEventsWithOffset(allEvents, year, offset)
 	out.TopRepos = c.resolveTopRepos(ctx, base, tok, projectCommits)
 	return out, nil
 }
@@ -403,306 +409,142 @@ func (c *Client) getJSON(ctx context.Context, base, pathWithQuery, token string,
 	return resp.StatusCode, nil
 }
 
-const maxCreatedBranchCommits = 50
+/*
+ * GitLab's contribution calendar counts events, not commits. Checked against
+ * the instance's own GraphQL contributionCalendar for 2026: 152 active days and
+ * 602 contributions, which is exactly 508 "pushed to" + 53 "pushed new" +
+ * 41 "deleted" events. "joined" and "created" are not contributions, and the
+ * 3600-commit branch push is worth 1, not 3600. Days are bucketed in the
+ * user's profile timezone (the calendar reports utcOffset 10800 for
+ * Europe/Moscow), not in UTC.
+ */
+const contributionDeletedAction = "deleted"
 
-// maxComparePages bounds how many 100-commit pages one push may pull (4000 commits).
-const maxComparePages = 40
-
-// compareTimeout is the per-request budget for a compare call: it may carry a
-// whole branch history, so it gets more than the default 15 s.
-const compareTimeout = 90 * time.Second
-
-// A busy self-hosted instance answers 500/504 or drops the connection when
-// several big compares run at once; without a retry the push fell back to its
-// commit_count and drew a spike. 404/401/403 are answers, not accidents.
-const (
-	compareAttempts  = 3
-	compareRetryWait = 2 * time.Second
-)
-
-// maxUnresolvedPushCommits: a push this large that cannot be resolved is a
-// merge of history that is already counted on its authoring days, so it is
-// skipped instead of being dumped on the push date as one fake spike.
-const maxUnresolvedPushCommits = 100
-
-// pushCacheKey identifies the commit range a push event stands for.
-func pushCacheKey(ev glEvent) string {
-	if ev.PushData == nil || ev.ProjectID <= 0 {
-		return ""
-	}
-	from := strings.TrimSpace(ev.PushData.CommitFrom)
-	to := strings.TrimSpace(ev.PushData.CommitTo)
-	ref := strings.TrimSpace(ev.PushData.Ref)
-	action := strings.ToLower(strings.TrimSpace(ev.PushData.Action))
-	if to == "" {
-		return ""
-	}
-	if from == "" {
-		if action != "created" || strings.TrimSpace(ev.PushData.RefType) == "tag" || ev.PushData.CommitCount > maxCreatedBranchCommits {
-			return ""
-		}
-		return fmt.Sprintf("%d|ref|%s|%s", ev.ProjectID, ref, to)
-	}
-	return fmt.Sprintf("%d|range|%s|%s", ev.ProjectID, from, to)
+type glContributionCalendar struct {
+	TotalCount int    `json:"totalCount"`
+	Timezone   string `json:"timezone"`
+	UTCOffset  int    `json:"utcOffset"`
+	Days       []struct {
+		Date  string `json:"date"`
+		Count int    `json:"count"`
+	} `json:"days"`
 }
 
-// prefetchPushCommits resolves every push event's commits concurrently, once
-// per distinct range.
-func (c *Client) prefetchPushCommits(ctx context.Context, base, token string, events []glEvent, matchers ...func(glPushCommit) bool) map[string][]glPushCommit {
-	var keep func(glPushCommit) bool
-	if len(matchers) > 0 {
-		keep = matchers[0]
+// fetchContributionCalendar reads GitLab's own contribution calendar
+// (user.contributionCalendar, GitLab 19.5+, marked experiment). It returns the
+// numbers the profile heatmap shows, so the profile screen no longer
+// approximates them; an instance without the field falls back to the events.
+func (c *Client) fetchContributionCalendar(ctx context.Context, base, token, username string) (glContributionCalendar, bool) {
+	var cal glContributionCalendar
+	if strings.TrimSpace(username) == "" {
+		return cal, false
 	}
-	jobs := make(map[string]glEvent)
-	for _, ev := range events {
-		if key := pushCacheKey(ev); key != "" {
-			jobs[key] = ev
+	body, err := json.Marshal(map[string]any{
+		"query":     "query($username: String!) { user(username: $username) { contributionCalendar { totalCount timezone utcOffset days { count date } } } }",
+		"variables": map[string]string{"username": username},
+	})
+	if err != nil {
+		return cal, false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/graphql", bytes.NewReader(body))
+	if err != nil {
+		return cal, false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", defaultUserAgent)
+	if tok := strings.TrimSpace(token); tok != "" {
+		if strings.HasPrefix(tok, "glpat-") {
+			req.Header.Set("PRIVATE-TOKEN", tok)
+		} else {
+			req.Header.Set("Authorization", "Bearer "+tok)
 		}
 	}
-	if len(jobs) == 0 {
-		return nil
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return cal, false
 	}
-	results := make(map[string][]glPushCommit, len(jobs))
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, maxConcurrentRequests)
-	for key, ev := range jobs {
-		wg.Add(1)
-		go func(key string, ev glEvent) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			if commits, ok := c.resolvePushCommits(ctx, base, token, ev); ok {
-				if keep != nil {
-					own := make([]glPushCommit, 0, len(commits))
-					for _, cm := range commits {
-						if keep(cm) {
-							own = append(own, cm)
-						}
-					}
-					commits = own
-				}
-				mu.Lock()
-				results[key] = commits
-				mu.Unlock()
-			}
-		}(key, ev)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return cal, false
 	}
-	wg.Wait()
-	return results
+	var payload struct {
+		Data struct {
+			User *struct {
+				ContributionCalendar *glContributionCalendar `json:"contributionCalendar"`
+			} `json:"user"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return cal, false
+	}
+	if payload.Data.User == nil || payload.Data.User.ContributionCalendar == nil || len(payload.Data.User.ContributionCalendar.Days) == 0 {
+		return cal, false
+	}
+	return *payload.Data.User.ContributionCalendar, true
 }
 
-// resolvePushCommits returns the commits a push carried. For a push to an
-// existing branch the compare API gives the exact range; for a newly created
-// branch the ref's newest commits are taken instead.
-func (c *Client) resolvePushCommits(ctx context.Context, base, token string, ev glEvent) ([]glPushCommit, bool) {
-	pd := ev.PushData
-	if pd == nil || ev.ProjectID <= 0 {
-		return nil, false
+// mergeCalendarActivity takes the per-day counts from GitLab's calendar and
+// keeps the merge request / issue counters from the events feed.
+func mergeCalendarActivity(cal glContributionCalendar, events []glEvent) []github.ActivityDay {
+	fromEvents, _, _ := aggregateEventsWithOffset(events, 0, cal.UTCOffset)
+	buckets := make(map[string]*github.ActivityDay)
+	for _, d := range cal.Days {
+		if d.Count <= 0 || strings.TrimSpace(d.Date) == "" {
+			continue
+		}
+		ensureBucket(buckets, d.Date).Commits = d.Count
 	}
-	from := strings.TrimSpace(pd.CommitFrom)
-	to := strings.TrimSpace(pd.CommitTo)
-	if to == "" {
-		return nil, false
+	for _, d := range fromEvents {
+		if d.PRs == 0 && d.Issues == 0 {
+			continue
+		}
+		b := ensureBucket(buckets, d.DayBucket)
+		b.PRs += d.PRs
+		b.Issues += d.Issues
 	}
-	if from != "" {
-		return c.compareCommits(ctx, base, token, ev.ProjectID, from, to)
-	}
-	if strings.ToLower(strings.TrimSpace(pd.Action)) != "created" || strings.TrimSpace(pd.RefType) == "tag" {
-		return nil, false
-	}
-	limit := pd.CommitCount
-	if limit <= 0 || limit > maxCreatedBranchCommits || strings.TrimSpace(pd.Ref) == "" {
-		return nil, false
-	}
-	path := fmt.Sprintf("/api/v4/projects/%d/repository/commits?ref_name=%s&per_page=%d", ev.ProjectID, url.QueryEscape(pd.Ref), limit)
-	var commits []glPushCommit
-	status, err := c.getJSON(ctx, base, path, token, &commits)
-	if err != nil || status != http.StatusOK || len(commits) == 0 {
-		return nil, false
-	}
-	return commits, true
+	return sortedActivity(buckets)
 }
 
-// compareCommits lists the commits between two revisions (compare API).
-func (c *Client) compareCommits(ctx context.Context, base, token string, projectID int64, from, to string) ([]glPushCommit, bool) {
-	// A merge of a long-lived branch can span thousands of commits (3 MB of
-	// JSON, ~20 s). The default 15 s timeout cut that off and the push fell
-	// back to its commit_count — the very spike this resolver exists to kill.
-	slow := *c
-	slow.HTTPClient = retryhttp.WithTimeout(c.httpClient(), compareTimeout)
-	out := make([]glPushCommit, 0, 32)
-	seen := make(map[string]struct{}, 64)
-	for page := 1; page <= maxComparePages; page++ {
-		path := fmt.Sprintf(
-			"/api/v4/projects/%d/repository/compare?from=%s&to=%s&straight=true&per_page=%d&page=%d",
-			projectID, url.QueryEscape(from), url.QueryEscape(to), eventsPerPage, page,
-		)
-		var resp struct {
-			Commits []glPushCommit `json:"commits"`
-		}
-		var status int
-		var err error
-		for attempt := 0; attempt < compareAttempts; attempt++ {
-			status, err = slow.getJSON(ctx, base, path, token, &resp)
-			if err == nil && status == http.StatusOK {
-				break
-			}
-			if status == http.StatusNotFound || status == http.StatusUnauthorized || status == http.StatusForbidden {
-				break
-			}
-			if attempt < compareAttempts-1 {
-				time.Sleep(time.Duration(attempt+1) * compareRetryWait)
-			}
-		}
-		if err != nil || status != http.StatusOK {
-			if page == 1 {
-				return nil, false
-			}
-			break
-		}
-		// A server that ignores page returns the whole range again on every
-		// request: stop as soon as a page brings nothing new instead of
-		// asking maxComparePages times for the same 900 commits.
-		added := 0
-		for _, cm := range resp.Commits {
-			sha := strings.TrimSpace(cm.ID)
-			if sha == "" {
-				out = append(out, cm)
-				added++
-				continue
-			}
-			if _, dup := seen[sha]; dup {
-				continue
-			}
-			seen[sha] = struct{}{}
-			out = append(out, cm)
-			added++
-		}
-		if added == 0 || len(resp.Commits) < eventsPerPage {
-			break
-		}
-	}
-	if len(out) == 0 {
-		return nil, false
-	}
-	return out, true
-}
-
-func aggregateEvents(events []glEvent) []github.ActivityDay {
-	activity, _, _ := aggregateEventsWithOptions(events, 0)
-	return activity
-}
-
-// aggregateEventsWithOptions aggregates GitLab events into daily activity buckets.
-// When filterYear > 0, only events whose UTC year matches filterYear are included.
-// Push events are filtered to skip tag pushes, branch/tag removals, duplicate commit_to SHAs,
-// and newly created branches that report existing repository history (> maxCreatedBranchCommits).
-func aggregateEventsWithOptions(events []glEvent, filterYear int) ([]github.ActivityDay, int, map[int64]int) {
-	return aggregateEventsWithResolver(events, filterYear, nil)
-}
-
-// aggregateEventsWithResolver aggregates GitLab events into daily buckets.
-//
-// A push event only says how many commits were pushed and when — not when they
-// were written. Counting commit_count on the push day put a whole branch's
-// history on a single date (the spikes) and counted the same commits again
-// whenever they were pushed to another branch. When resolve returns the actual
-// commits, each one is counted once, on its own authoring day, like GitHub's
-// contribution calendar. Events the resolver cannot resolve keep the old
-// heuristic.
-func aggregateEventsWithResolver(events []glEvent, filterYear int, resolve func(glEvent) ([]glPushCommit, bool)) ([]github.ActivityDay, int, map[int64]int) {
+// aggregateEventsWithOffset counts contributions the way GitLab's calendar
+// does: one per push event ("pushed to" / "pushed new", tags included), one per
+// branch or tag deletion, plus the merge request / issue counters kept apart.
+// A commit is never counted on its own — a 3600-commit branch push is one
+// contribution, which is what kills the spikes for good.
+func aggregateEventsWithOffset(events []glEvent, filterYear, offsetSec int) ([]github.ActivityDay, int, map[int64]int) {
 	buckets := make(map[string]*github.ActivityDay)
 	projectCommits := make(map[int64]int)
-	seenCommits := make(map[string]struct{})
-	totalCommits := 0
-
-	addCommits := func(day string, projectID int64, commits int) {
-		if commits <= 0 {
-			return
-		}
-		ensureBucket(buckets, day).Commits += commits
-		totalCommits += commits
-		if projectID > 0 {
-			projectCommits[projectID] += commits
-		}
-	}
+	seen := make(map[int64]struct{}, len(events))
+	total := 0
 
 	for _, ev := range events {
 		t, err := time.Parse(time.RFC3339, ev.CreatedAt)
 		if err != nil {
 			continue
 		}
-		utc := t.UTC()
-		if filterYear > 0 && utc.Year() != filterYear {
+		if ev.ID > 0 {
+			if _, dup := seen[ev.ID]; dup {
+				continue
+			}
+			seen[ev.ID] = struct{}{}
+		}
+		local := t.UTC().Add(time.Duration(offsetSec) * time.Second)
+		if filterYear > 0 && local.Year() != filterYear {
 			continue
 		}
-		day := utc.Format("2006-01-02")
+		day := local.Format("2006-01-02")
 		action := strings.ToLower(strings.TrimSpace(ev.ActionName))
 
 		switch {
-		case strings.HasPrefix(action, "pushed") || (ev.PushData != nil && ev.PushData.CommitCount > 0):
-			if ev.PushData != nil {
-				pushAction := strings.ToLower(strings.TrimSpace(ev.PushData.Action))
-				refType := strings.ToLower(strings.TrimSpace(ev.PushData.RefType))
-				if pushAction == "removed" || refType == "tag" {
-					continue
-				}
-				if pushAction == "created" && ev.PushData.CommitCount > maxCreatedBranchCommits {
-					continue
-				}
-				if resolve != nil {
-					if commits, ok := resolve(ev); ok {
-						counted := 0
-						for _, cm := range commits {
-							sha := strings.TrimSpace(cm.ID)
-							if sha == "" {
-								continue
-							}
-							if _, dup := seenCommits[sha]; dup {
-								continue
-							}
-							seenCommits[sha] = struct{}{}
-							at, err := time.Parse(time.RFC3339, cm.AuthoredDate)
-							if err != nil {
-								continue
-							}
-							authoredUTC := at.UTC()
-							if filterYear > 0 && authoredUTC.Year() != filterYear {
-								continue
-							}
-							addCommits(authoredUTC.Format("2006-01-02"), ev.ProjectID, 1)
-							counted++
-						}
-						// GitLab's own calendar counts the push itself, so a day
-						// where the user only pushed teammates' branches is still
-						// an active day. Without this the calendar emptied out:
-						// 21 days instead of the 152 days GitLab shows for 2026.
-						if counted == 0 {
-							addCommits(day, ev.ProjectID, 1)
-						}
-						continue
-					}
-				}
-				commitTo := strings.TrimSpace(ev.PushData.CommitTo)
-				if commitTo != "" {
-					if _, dup := seenCommits[commitTo]; dup {
-						continue
-					}
-					seenCommits[commitTo] = struct{}{}
-				}
+		case strings.HasPrefix(action, "pushed") || action == contributionDeletedAction || (ev.PushData != nil && ev.PushData.CommitCount > 0):
+			// Tag pushes count too: GitLab's calendar had 7 of them in 2026
+			// (5 "pushed new" + 2 "deleted") and its total is 602, not 595.
+			ensureBucket(buckets, day).Commits++
+			total++
+			if ev.ProjectID > 0 {
+				projectCommits[ev.ProjectID]++
 			}
-			commits := 0
-			if ev.PushData != nil {
-				commits = ev.PushData.CommitCount
-			}
-			if resolve != nil && commits > maxUnresolvedPushCommits {
-				continue
-			}
-			if commits == 0 {
-				commits = 1
-			}
-			addCommits(day, ev.ProjectID, commits)
 		case ev.TargetType == "MergeRequest":
 			ensureBucket(buckets, day).PRs++
 		case ev.TargetType == "Issue":
@@ -710,6 +552,15 @@ func aggregateEventsWithResolver(events []glEvent, filterYear int, resolve func(
 		}
 	}
 
+	return sortedActivity(buckets), total, projectCommits
+}
+
+func aggregateEvents(events []glEvent) []github.ActivityDay {
+	activity, _, _ := aggregateEventsWithOffset(events, 0, 0)
+	return activity
+}
+
+func sortedActivity(buckets map[string]*github.ActivityDay) []github.ActivityDay {
 	keys := make([]string, 0, len(buckets))
 	for k := range buckets {
 		keys = append(keys, k)
@@ -720,7 +571,7 @@ func aggregateEventsWithResolver(events []glEvent, filterYear int, resolve func(
 	for _, k := range keys {
 		out = append(out, *buckets[k])
 	}
-	return out, totalCommits, projectCommits
+	return out
 }
 
 func ensureBucket(buckets map[string]*github.ActivityDay, day string) *github.ActivityDay {
@@ -775,6 +626,7 @@ type glProject struct {
 }
 
 type glEvent struct {
+	ID         int64       `json:"id"`
 	ActionName string      `json:"action_name"`
 	TargetType string      `json:"target_type"`
 	CreatedAt  string      `json:"created_at"`
@@ -786,59 +638,4 @@ type glPushData struct {
 	CommitCount int    `json:"commit_count"`
 	Action      string `json:"action"`
 	RefType     string `json:"ref_type"`
-	Ref         string `json:"ref"`
-	CommitFrom  string `json:"commit_from"`
-	CommitTo    string `json:"commit_to"`
-}
-
-// glPushCommit is the part of a GitLab commit needed to place a pushed commit
-// on the day it was written.
-type glPushCommit struct {
-	ID           string `json:"id"`
-	AuthoredDate string `json:"authored_date"`
-	AuthorEmail  string `json:"author_email"`
-	AuthorName   string `json:"author_name"`
-}
-
-/*
- * authorMatcher decides whether a pushed commit belongs to the profile owner.
- * A merge of dev into a feature branch carries the whole team's history, so
- * without this filter one afternoon of merges counted as hundreds of the
- * owner's commits. Emails are the exact key; the name/username match is the
- * fallback when the token cannot list the user's emails. An empty matcher
- * means "cannot tell" and keeps every commit rather than zeroing the chart.
- */
-func (c *Client) authorMatcher(ctx context.Context, base, token string, user glUser, isAuthedSelf bool) func(glPushCommit) bool {
-	emails := map[string]struct{}{}
-	if isAuthedSelf {
-		var list []struct {
-			Email string `json:"email"`
-		}
-		if status, err := c.getJSON(ctx, base, "/api/v4/user/emails", token, &list); err == nil && status == http.StatusOK {
-			for _, e := range list {
-				if mail := strings.ToLower(strings.TrimSpace(e.Email)); mail != "" {
-					emails[mail] = struct{}{}
-				}
-			}
-		}
-	}
-	name := strings.ToLower(strings.TrimSpace(user.Name))
-	login := strings.ToLower(strings.TrimSpace(user.Username))
-	if len(emails) == 0 && name == "" && login == "" {
-		return nil
-	}
-	return func(cm glPushCommit) bool {
-		if mail := strings.ToLower(strings.TrimSpace(cm.AuthorEmail)); mail != "" && len(emails) > 0 {
-			if _, ok := emails[mail]; ok {
-				return true
-			}
-			// a known email list that does not contain this one is decisive
-			// only when the name also fails to match
-		}
-		author := strings.ToLower(strings.TrimSpace(cm.AuthorName))
-		if author == "" {
-			return false
-		}
-		return (name != "" && author == name) || (login != "" && author == login)
-	}
 }

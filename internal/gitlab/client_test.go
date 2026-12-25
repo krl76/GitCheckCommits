@@ -171,7 +171,7 @@ func TestFetchProfilePublic(t *testing.T) {
 	if payload.Activity[0].DayBucket != "2026-12-19" || payload.Activity[0].Issues != 1 {
 		t.Fatalf("unexpected day 0 activity: %+v", payload.Activity[0])
 	}
-	if payload.Activity[1].DayBucket != "2026-12-20" || payload.Activity[1].Commits != 4 || payload.Activity[1].PRs != 1 {
+	if payload.Activity[1].DayBucket != "2026-12-20" || payload.Activity[1].Commits != 2 || payload.Activity[1].PRs != 1 {
 		t.Fatalf("unexpected day 1 activity: %+v", payload.Activity[1])
 	}
 }
@@ -425,13 +425,13 @@ func TestFetchContributionsForYear(t *testing.T) {
 	if res.Year != 2026 {
 		t.Fatalf("Year = %d, want 2026", res.Year)
 	}
-	if res.Total != 105 {
-		t.Fatalf("Total = %d, want 105", res.Total)
+	if res.Total != 102 {
+		t.Fatalf("Total = %d, want 102", res.Total)
 	}
 	if len(res.Activity) != 2 {
 		t.Fatalf("expected 2 activity days, got %+v", res.Activity)
 	}
-	if res.Activity[0].DayBucket != "2026-03-01" || res.Activity[0].Commits != 5 || res.Activity[0].PRs != 1 {
+	if res.Activity[0].DayBucket != "2026-03-01" || res.Activity[0].Commits != 2 || res.Activity[0].PRs != 1 {
 		t.Fatalf("unexpected activity[0]: %+v", res.Activity[0])
 	}
 	if res.Activity[1].DayBucket != "2026-06-15" || res.Activity[1].Commits != 100 {
@@ -443,95 +443,37 @@ func TestFetchContributionsForYear(t *testing.T) {
 	if res.TopRepos[0].FullName != "alice/core" || res.TopRepos[0].Commits != 100 || res.TopRepos[0].IsPrivate {
 		t.Fatalf("unexpected topRepos[0]: %+v", res.TopRepos[0])
 	}
-	if res.TopRepos[1].FullName != "corp/secret" || res.TopRepos[1].Commits != 5 || !res.TopRepos[1].IsPrivate {
+	if res.TopRepos[1].FullName != "corp/secret" || res.TopRepos[1].Commits != 2 || !res.TopRepos[1].IsPrivate {
 		t.Fatalf("unexpected topRepos[1]: %+v", res.TopRepos[1])
 	}
 }
 
-func TestAggregateEventsFiltersAndDedup(t *testing.T) {
+func TestAggregateEventsCountsEventsLikeGitLab(t *testing.T) {
 	events := []glEvent{
-		{
-			ActionName: "pushed to",
-			CreatedAt:  "2026-05-10T10:00:00Z",
-			ProjectID:  1,
-			PushData: &glPushData{
-				Action:      "pushed",
-				RefType:     "branch",
-				CommitTo:    "abc123",
-				CommitCount: 3,
-			},
-		},
-		{
-			// Duplicate commit_to SHA should be ignored.
-			ActionName: "pushed to",
-			CreatedAt:  "2026-05-10T10:05:00Z",
-			ProjectID:  1,
-			PushData: &glPushData{
-				Action:      "pushed",
-				RefType:     "branch",
-				CommitTo:    "abc123",
-				CommitCount: 3,
-			},
-		},
-		{
-			// Tag push should be skipped.
-			ActionName: "pushed new",
-			CreatedAt:  "2026-05-10T11:00:00Z",
-			ProjectID:  1,
-			PushData: &glPushData{
-				Action:      "created",
-				RefType:     "tag",
-				CommitTo:    "tag999",
-				CommitCount: 10,
-			},
-		},
-		{
-			// Removed branch event should be skipped.
-			ActionName: "deleted",
-			CreatedAt:  "2026-05-10T12:00:00Z",
-			ProjectID:  1,
-			PushData: &glPushData{
-				Action:      "removed",
-				RefType:     "branch",
-				CommitTo:    "",
-				CommitCount: 5,
-			},
-		},
-		{
-			// Newly created branch pointing to huge history (>50 commits) should be skipped.
-			ActionName: "pushed new",
-			CreatedAt:  "2026-05-10T13:00:00Z",
-			ProjectID:  1,
-			PushData: &glPushData{
-				Action:      "created",
-				RefType:     "branch",
-				CommitTo:    "hugebranch",
-				CommitCount: 36157,
-			},
-		},
-		{
-			// Newly created branch with normal commit count (<=50) should be counted.
-			ActionName: "pushed new",
-			CreatedAt:  "2026-05-10T14:00:00Z",
-			ProjectID:  1,
-			PushData: &glPushData{
-				Action:      "created",
-				RefType:     "branch",
-				CommitTo:    "smallbranch",
-				CommitCount: 4,
-			},
-		},
+		{ID: 1, ActionName: "pushed to", CreatedAt: "2026-05-10T10:00:00Z", ProjectID: 1, PushData: &glPushData{Action: "pushed", RefType: "branch", CommitCount: 3}},
+		{ID: 2, ActionName: "pushed new", CreatedAt: "2026-05-10T11:00:00Z", ProjectID: 1, PushData: &glPushData{Action: "created", RefType: "tag", CommitCount: 10}}, // tags count in GitLab's calendar
+		{ID: 3, ActionName: "deleted", CreatedAt: "2026-05-10T12:00:00Z", ProjectID: 1, PushData: &glPushData{Action: "removed", RefType: "branch", CommitCount: 5}},
+		{ID: 4, ActionName: "pushed new", CreatedAt: "2026-05-10T13:00:00Z", ProjectID: 1, PushData: &glPushData{Action: "created", RefType: "branch", CommitCount: 36157}},
+		{ID: 5, ActionName: "joined", CreatedAt: "2026-05-10T14:00:00Z", ProjectID: 1},
+		{ID: 6, ActionName: "opened", TargetType: "MergeRequest", CreatedAt: "2026-05-10T15:00:00Z", ProjectID: 1},
+		{ID: 7, ActionName: "opened", TargetType: "Issue", CreatedAt: "2026-05-11T09:00:00Z", ProjectID: 1},
 	}
 
-	activity, total, projCommits := aggregateEventsWithOptions(events, 2026)
-	if total != 7 {
-		t.Fatalf("total = %d, want 7 (3 unique + 4 small created branch)", total)
+	activity, total, projCommits := aggregateEventsWithOffset(events, 2026, 0)
+	if total != 4 {
+		t.Fatalf("total = %d, want 4: pushed to + tag push + deleted + pushed new, and a 36157-commit branch still counts once", total)
 	}
-	if projCommits[1] != 7 {
-		t.Fatalf("projCommits[1] = %d, want 7", projCommits[1])
+	if projCommits[1] != 4 {
+		t.Fatalf("projCommits[1] = %d, want 4", projCommits[1])
 	}
-	if len(activity) != 1 || activity[0].DayBucket != "2026-05-10" || activity[0].Commits != 7 {
-		t.Fatalf("unexpected activity: %+v", activity)
+	if len(activity) != 2 {
+		t.Fatalf("activity = %+v, want two days", activity)
+	}
+	if activity[0].DayBucket != "2026-05-10" || activity[0].Commits != 4 || activity[0].PRs != 1 {
+		t.Fatalf("unexpected activity[0]: %+v", activity[0])
+	}
+	if activity[1].DayBucket != "2026-05-11" || activity[1].Issues != 1 {
+		t.Fatalf("unexpected activity[1]: %+v", activity[1])
 	}
 }
 
@@ -595,7 +537,7 @@ func TestFetchProfilePaginatesEvents(t *testing.T) {
 	if len(payload.Activity) != 2 {
 		t.Fatalf("expected 2 activity days, got %+v", payload.Activity)
 	}
-	if payload.Activity[0].DayBucket != "2026-05-01" || payload.Activity[0].Commits != 2 {
+	if payload.Activity[0].DayBucket != "2026-05-01" || payload.Activity[0].Commits != 1 {
 		t.Fatalf("unexpected activity[0]: %+v", payload.Activity[0])
 	}
 	if payload.Activity[1].DayBucket != "2026-06-01" || payload.Activity[1].Commits != 100 {
@@ -603,181 +545,111 @@ func TestFetchProfilePaginatesEvents(t *testing.T) {
 	}
 }
 
-func TestAggregateEventsUsesAuthoredDayAndDedupes(t *testing.T) {
+func TestAggregateEventsBucketsInUserTimezone(t *testing.T) {
 	events := []glEvent{
-		{
-			ActionName: "pushed to",
-			CreatedAt:  "2026-05-10T10:00:00Z",
-			ProjectID:  7,
-			PushData: &glPushData{
-				Action:      "pushed",
-				RefType:     "branch",
-				CommitFrom:  "f1",
-				CommitTo:    "t1",
-				CommitCount: 3,
-			},
-		},
-		{
-			// Same commits pushed again to another branch: only the new one counts.
-			ActionName: "pushed to",
-			CreatedAt:  "2026-05-11T10:00:00Z",
-			ProjectID:  7,
-			PushData: &glPushData{
-				Action:      "pushed",
-				RefType:     "branch",
-				CommitFrom:  "t1",
-				CommitTo:    "t2",
-				CommitCount: 2,
-			},
-		},
+		{ID: 1, ActionName: "pushed to", CreatedAt: "2025-12-31T22:30:00Z", ProjectID: 7},
+		{ID: 2, ActionName: "pushed to", CreatedAt: "2026-01-01T00:30:00Z", ProjectID: 7},
 	}
-	resolve := func(ev glEvent) ([]glPushCommit, bool) {
-		if ev.PushData.CommitTo == "t1" {
-			return []glPushCommit{
-				{ID: "c1", AuthoredDate: "2026-05-01T12:00:00Z"},
-				{ID: "c2", AuthoredDate: "2026-05-02T12:00:00Z"},
-				{ID: "c3", AuthoredDate: "2026-05-10T09:00:00Z"},
-			}, true
-		}
-		return []glPushCommit{
-			{ID: "c3", AuthoredDate: "2026-05-10T09:00:00Z"},
-			{ID: "c4", AuthoredDate: "2026-05-11T08:00:00Z"},
-		}, true
+	// Europe/Moscow is UTC+3: both pushes fall on 2026-01-01 locally.
+	activity, total, projCommits := aggregateEventsWithOffset(events, 2026, 10800)
+	if total != 2 || projCommits[7] != 2 {
+		t.Fatalf("total = %d, projCommits[7] = %d, want 2 and 2", total, projCommits[7])
 	}
-
-	activity, total, projCommits := aggregateEventsWithResolver(events, 2026, resolve)
-	if total != 4 || projCommits[7] != 4 {
-		t.Fatalf("total = %d, projCommits[7] = %d, want 4 and 4", total, projCommits[7])
-	}
-	got := map[string]int{}
-	for _, day := range activity {
-		got[day.DayBucket] = day.Commits
-	}
-	want := map[string]int{"2026-05-01": 1, "2026-05-02": 1, "2026-05-10": 1, "2026-05-11": 1}
-	if len(got) != len(want) {
-		t.Fatalf("activity = %v, want %v", got, want)
-	}
-	for day, n := range want {
-		if got[day] != n {
-			t.Fatalf("activity = %v, want %v", got, want)
-		}
+	if len(activity) != 1 || activity[0].DayBucket != "2026-01-01" || activity[0].Commits != 2 {
+		t.Fatalf("activity = %+v, want two contributions on 2026-01-01", activity)
 	}
 }
 
-func TestFetchContributionsResolvesPushCommitsByAuthorDate(t *testing.T) {
-	var compareQueries []string
+func TestAggregateEventsDedupesByEventID(t *testing.T) {
+	events := []glEvent{
+		{ID: 11, ActionName: "pushed to", CreatedAt: "2026-04-02T10:00:00Z", ProjectID: 3},
+		{ID: 11, ActionName: "pushed to", CreatedAt: "2026-04-02T10:00:00Z", ProjectID: 3},
+		{ID: 12, ActionName: "deleted", CreatedAt: "2026-04-02T11:00:00Z", ProjectID: 3},
+	}
+	activity, total, _ := aggregateEventsWithOffset(events, 2026, 0)
+	if total != 2 || len(activity) != 1 || activity[0].Commits != 2 {
+		t.Fatalf("activity = %+v total = %d, want 2 contributions (a push and a branch deletion)", activity, total)
+	}
+}
+
+func TestFetchProfileUsesContributionCalendar(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/v4/user":
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": 42, "username": "alice", "name": "Alice A"})
-		case "/api/v4/user/emails":
-			_ = json.NewEncoder(w).Encode([]map[string]any{{"email": "alice@example.com"}})
+		case "/api/v4/users":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 42, "username": "alice", "name": "Alice"}})
+		case "/api/v4/users/42/projects":
+			_ = json.NewEncoder(w).Encode([]any{})
 		case "/api/v4/users/42/events":
-			if r.URL.Query().Get("page") == "1" {
-				_ = json.NewEncoder(w).Encode([]map[string]any{
-					{
-						"action_name": "pushed to",
-						"project_id":  9,
-						"created_at":  "2026-07-01T10:00:00Z",
-						"push_data": map[string]any{
-							"action":       "pushed",
-							"ref_type":     "branch",
-							"ref":          "main",
-							"commit_from":  "aaaa",
-							"commit_to":    "bbbb",
-							"commit_count": 3,
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"id": 1, "action_name": "pushed to", "created_at": "2026-12-20T09:00:00Z", "push_data": map[string]any{"commit_count": 3}},
+				{"id": 2, "action_name": "opened", "target_type": "MergeRequest", "created_at": "2026-12-20T15:00:00Z"},
+			})
+		case "/api/graphql":
+			if r.Method != http.MethodPost {
+				t.Errorf("graphql method = %s, want POST", r.Method)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{
+					"user": map[string]any{
+						"contributionCalendar": map[string]any{
+							"totalCount": 11,
+							"timezone":   "Europe/Moscow",
+							"utcOffset":  10800,
+							"days": []map[string]any{
+								{"date": "2026-12-19", "count": 4},
+								{"date": "2026-12-20", "count": 7},
+								{"date": "2026-12-21", "count": 0},
+							},
 						},
 					},
-				})
-				return
-			}
-			_ = json.NewEncoder(w).Encode([]any{})
-		case "/api/v4/projects/9":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":                  9,
-				"path_with_namespace": "group/proj",
-				"visibility":          "private",
-			})
-		case "/api/v4/projects/9/repository/compare":
-			compareQueries = append(compareQueries, r.URL.RawQuery)
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"commits": []map[string]any{
-					{"id": "c1", "authored_date": "2026-06-28T09:00:00+03:00", "author_email": "alice@example.com", "author_name": "Alice A"},
-					{"id": "c2", "authored_date": "2026-06-29T09:00:00+03:00", "author_email": "alice@example.com", "author_name": "Alice A"},
-					{"id": "c3", "authored_date": "2026-06-30T09:00:00+03:00", "author_email": "alice@example.com", "author_name": "Alice A"},
-					{"id": "c4", "authored_date": "2026-06-30T10:00:00+03:00", "author_email": "bob@example.com", "author_name": "Bob B"},
 				},
 			})
 		default:
-			t.Errorf("unexpected path %s", r.URL.Path)
-			w.WriteHeader(http.StatusNotFound)
+			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
 
 	client := &Client{HTTPClient: srv.Client()}
-	payload, err := client.FetchContributionsForYear(context.Background(), srv.URL, "alice", "tok", 2026)
+	payload, err := client.FetchProfile(context.Background(), srv.URL, "alice", "")
 	if err != nil {
-		t.Fatalf("FetchContributionsForYear: %v", err)
+		t.Fatalf("FetchProfile failed: %v", err)
 	}
-	if len(compareQueries) != 1 || !strings.Contains(compareQueries[0], "from=aaaa") || !strings.Contains(compareQueries[0], "to=bbbb") {
-		t.Fatalf("compare queries = %v", compareQueries)
+	if len(payload.Activity) != 2 {
+		t.Fatalf("activity = %+v, want the two non-zero calendar days", payload.Activity)
 	}
-	got := map[string]int{}
-	for _, day := range payload.Activity {
-		got[day.DayBucket] = day.Commits
+	if payload.Activity[0].DayBucket != "2026-12-19" || payload.Activity[0].Commits != 4 {
+		t.Fatalf("unexpected activity[0]: %+v", payload.Activity[0])
 	}
-	if len(got) != 3 || got["2026-06-28"] != 1 || got["2026-06-29"] != 1 || got["2026-06-30"] != 1 {
-		t.Fatalf("activity = %v, want one commit on each authored day", got)
-	}
-	if payload.Total != 3 {
-		t.Fatalf("Total = %d, want 3", payload.Total)
+	if payload.Activity[1].DayBucket != "2026-12-20" || payload.Activity[1].Commits != 7 || payload.Activity[1].PRs != 1 {
+		t.Fatalf("unexpected activity[1]: %+v", payload.Activity[1])
 	}
 }
 
-func TestAggregateEventsSkipsHugeUnresolvedPushes(t *testing.T) {
-	events := []glEvent{
-		{
-			ActionName: "pushed to",
-			ProjectID:  5,
-			CreatedAt:  "2026-03-10T10:00:00Z",
-			PushData:   &glPushData{Action: "pushed", RefType: "branch", Ref: "feature", CommitFrom: "a", CommitTo: "b", CommitCount: 3591},
-		},
-		{
-			ActionName: "pushed to",
-			ProjectID:  5,
-			CreatedAt:  "2026-03-11T10:00:00Z",
-			PushData:   &glPushData{Action: "pushed", RefType: "branch", Ref: "main", CommitFrom: "c", CommitTo: "d", CommitCount: 4},
-		},
-	}
-	// a resolver is present but resolves nothing: a merge of history must not
-	// land on its push date as one 3591-commit spike, a small push still counts
-	activity, total, _ := aggregateEventsWithResolver(events, 0, func(glEvent) ([]glPushCommit, bool) { return nil, false })
-	got := map[string]int{}
-	for _, day := range activity {
-		got[day.DayBucket] = day.Commits
-	}
-	if _, ok := got["2026-03-10"]; ok {
-		t.Fatalf("huge unresolved push was counted: %v", got)
-	}
-	if got["2026-03-11"] != 4 || total != 4 {
-		t.Fatalf("activity = %v total = %d, want 4 on 2026-03-11", got, total)
-	}
-}
+func TestFetchProfileFallsBackToEventsWithoutCalendar(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/users":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 42, "username": "alice", "name": "Alice"}})
+		case "/api/v4/users/42/projects":
+			_ = json.NewEncoder(w).Encode([]any{})
+		case "/api/v4/users/42/events":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"id": 1, "action_name": "pushed to", "created_at": "2026-12-20T09:00:00Z", "push_data": map[string]any{"commit_count": 30}},
+				{"id": 2, "action_name": "pushed new", "created_at": "2026-12-20T10:00:00Z", "push_data": map[string]any{"commit_count": 1, "ref_type": "branch"}},
+			})
+		default:
+			http.NotFound(w, r) // an instance without /api/graphql
+		}
+	}))
+	defer srv.Close()
 
-func TestAggregateEventsCountsPushWithoutOwnCommits(t *testing.T) {
-	events := []glEvent{
-		{
-			ActionName: "pushed to",
-			ProjectID:  5,
-			CreatedAt:  "2026-03-10T10:00:00Z",
-			PushData:   &glPushData{Action: "pushed", RefType: "branch", Ref: "dev", CommitFrom: "a", CommitTo: "b", CommitCount: 40},
-		},
+	client := &Client{HTTPClient: srv.Client()}
+	payload, err := client.FetchProfile(context.Background(), srv.URL, "alice", "")
+	if err != nil {
+		t.Fatalf("FetchProfile failed: %v", err)
 	}
-	// the push resolves, but none of its commits belong to the profile owner:
-	// the day still counts as active, one push, not forty commits
-	activity, total, _ := aggregateEventsWithResolver(events, 0, func(glEvent) ([]glPushCommit, bool) { return nil, true })
-	if len(activity) != 1 || activity[0].DayBucket != "2026-03-10" || activity[0].Commits != 1 || total != 1 {
-		t.Fatalf("activity = %+v total = %d, want one push on 2026-03-10", activity, total)
+	if len(payload.Activity) != 1 || payload.Activity[0].Commits != 2 {
+		t.Fatalf("activity = %+v, want one contribution per push event", payload.Activity)
 	}
 }
