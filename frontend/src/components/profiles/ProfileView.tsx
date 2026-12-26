@@ -25,7 +25,7 @@ import { api } from "../../api/client";
 import type { CloneMode, GitHubProfileActivity, GitHubProfileRepo, YearActivityPayload } from "../../api/types";
 import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
-import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
+import { formatCount, formatRelativeSync, formatShortDate, getDateFormatter, getInitials } from "../../utils/format";
 import { openExternalUrl, getPatCreationUrl } from "../../utils/openExternal";
 import { isDarkTheme } from "../../utils/themes";
 import { prefersReducedMotion } from "../../utils/motion";
@@ -53,13 +53,13 @@ function formatDayUTC(ms: number): string {
 
 function formatTooltipDate(dayBucket: string, locale = "en-US"): string {
   const ms = parseDayUTC(dayBucket);
-  return new Intl.DateTimeFormat(locale, {
+  return getDateFormatter(locale, {
     weekday: "short",
     month: "short",
     day: "numeric",
     year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(ms));
+  }).format(ms);
 }
 
 function formatCompactRange(from: string, to: string): string {
@@ -77,15 +77,15 @@ function formatCompactRange(from: string, to: string): string {
 
 function formatStreakRange(start: string | null, end: string | null, locale: string): string | undefined {
   if (!start || !end) return undefined;
-  const fmt = new Intl.DateTimeFormat(locale, {
+  const fmt = getDateFormatter(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
     timeZone: "UTC",
   });
-  const startLabel = fmt.format(new Date(parseDayUTC(start)));
+  const startLabel = fmt.format(parseDayUTC(start));
   if (start === end) return startLabel;
-  const endLabel = fmt.format(new Date(parseDayUTC(end)));
+  const endLabel = fmt.format(parseDayUTC(end));
   return `${startLabel} → ${endLabel}`;
 }
 

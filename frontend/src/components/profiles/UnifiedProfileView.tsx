@@ -24,7 +24,7 @@ import type {
 } from "../../api/types";
 import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
-import { formatCount, getInitials } from "../../utils/format";
+import { formatCount, formatShortDate, getInitials } from "../../utils/format";
 import { openExternalUrl } from "../../utils/openExternal";
 import { EChartBox } from "../charts/EChartBox";
 import { WrappedModal } from "../modals/WrappedModal";
@@ -162,7 +162,7 @@ function computeLanguageStats(repos: GitHubProfileRepo[]) {
 
 function formatPushed(unix: number | null): string {
   if (!unix) return "—";
-  return new Date(unix * 1000).toLocaleDateString();
+  return formatShortDate(unix);
 }
 
 interface UnifiedRepoItem extends GitHubProfileRepo {

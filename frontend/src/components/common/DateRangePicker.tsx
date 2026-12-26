@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getDateFormatter } from "../../utils/format";
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useT } from "../../i18n";
 
@@ -45,12 +46,12 @@ function formatTriggerDate(iso: string, locale: string): string {
   const parsed = parseISODateUTC(iso);
   if (!parsed) return iso;
   try {
-    return new Intl.DateTimeFormat(locale, {
+    return getDateFormatter(locale, {
       day: "numeric",
       month: "short",
       year: "numeric",
       timeZone: "UTC",
-    }).format(new Date(Date.UTC(parsed.year, parsed.month, parsed.day)));
+    }).format(Date.UTC(parsed.year, parsed.month, parsed.day));
   } catch {
     return iso;
   }
@@ -58,11 +59,11 @@ function formatTriggerDate(iso: string, locale: string): string {
 
 function formatMonthYear(year: number, month: number, locale: string): string {
   try {
-    return new Intl.DateTimeFormat(locale, {
+    return getDateFormatter(locale, {
       month: "long",
       year: "numeric",
       timeZone: "UTC",
-    }).format(new Date(Date.UTC(year, month, 1)));
+    }).format(Date.UTC(year, month, 1));
   } catch {
     return `${year}-${String(month + 1).padStart(2, "0")}`;
   }
@@ -128,7 +129,7 @@ export function DateRangePicker({
 
   const weekdayLabels = useMemo(() => {
     // Monday-first: 2024-01-01 is a Monday (UTC)
-    const fmt = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+    const fmt = getDateFormatter(locale, { weekday: "short", timeZone: "UTC" });
     return Array.from({ length: 7 }, (_, i) => {
       const label = fmt.format(new Date(Date.UTC(2024, 0, 1 + i)));
       return label.replace(/\.$/, "");

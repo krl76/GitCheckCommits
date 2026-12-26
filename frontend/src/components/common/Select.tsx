@@ -46,7 +46,9 @@ export function Select({
     if (!open) return;
     const idx = options.findIndex((opt) => opt.value === value && !opt.disabled);
     setActiveIndex(idx >= 0 ? idx : options.findIndex((opt) => !opt.disabled));
-  }, [open, options, value]);
+    // Intentionally omit `options` so inline option arrays don't reset keyboard highlight on parent re-renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, value]);
 
   useEffect(() => {
     if (!open) return;

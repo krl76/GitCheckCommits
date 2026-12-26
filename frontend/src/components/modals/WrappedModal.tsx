@@ -27,7 +27,7 @@ import type {
 } from "../../api/types";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
-import { formatCount, getInitials } from "../../utils/format";
+import { formatCount, getDateFormatter, getInitials } from "../../utils/format";
 import { formatExportError } from "../../utils/exportPng";
 import { Modal } from "./Modal";
 
@@ -74,12 +74,12 @@ function formatDayUTC(ms: number): string {
 function formatPeakDate(dayBucket: string, locale = "en-US"): string {
   const [y, m, d] = dayBucket.split("-").map(Number);
   if (!y || !m || !d) return dayBucket;
-  return new Intl.DateTimeFormat(locale, {
+  return getDateFormatter(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(Date.UTC(y, m - 1, d)));
+  }).format(Date.UTC(y, m - 1, d));
 }
 
 function formatStreakPeriod(
@@ -91,7 +91,7 @@ function formatStreakPeriod(
   const startDate = new Date(startMs);
   const endDate = new Date(endMs);
   if (startMs === endMs) {
-    return new Intl.DateTimeFormat(locale, {
+    return getDateFormatter(locale, {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -99,13 +99,13 @@ function formatStreakPeriod(
     }).format(startDate);
   }
   const sameYear = startDate.getUTCFullYear() === endDate.getUTCFullYear();
-  const startStr = new Intl.DateTimeFormat(
+  const startStr = getDateFormatter(
     locale,
     sameYear
       ? { day: "numeric", month: "short", timeZone: "UTC" }
       : { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }
   ).format(startDate);
-  const endStr = new Intl.DateTimeFormat(locale, {
+  const endStr = getDateFormatter(locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -381,15 +381,15 @@ export function WrappedModal({
     }
     const bestMonthLabel =
       bestMonthIdx !== null
-        ? `${new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(
-            new Date(Date.UTC(year, bestMonthIdx, 1))
+        ? `${getDateFormatter(locale, { month: "short", timeZone: "UTC" }).format(
+            Date.UTC(year, bestMonthIdx, 1)
           )} · ${formatCount(bestMonthCommits)}`
         : "—";
 
     const months = byMonth.map((commits, idx) => ({
       idx,
-      label: new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(
-        new Date(Date.UTC(year, idx, 1))
+      label: getDateFormatter(locale, { month: "short", timeZone: "UTC" }).format(
+        Date.UTC(year, idx, 1)
       ),
       commits,
       isPeak: idx === bestMonthIdx && bestMonthCommits > 0,
@@ -406,8 +406,8 @@ export function WrappedModal({
     // 2023-01-01 was a Sunday (UTC day 0)
     const favoriteWeekday =
       bestDow !== null
-        ? new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
-            new Date(Date.UTC(2023, 0, 1 + bestDow))
+        ? getDateFormatter(locale, { weekday: "short", timeZone: "UTC" }).format(
+            Date.UTC(2023, 0, 1 + bestDow)
           )
         : "—";
 
