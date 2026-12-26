@@ -127,6 +127,8 @@ jobs:
           done
           iconutil -c icns "$ICONSET_DIR" -o build/bin/GitCheckCommits.app/Contents/Resources/AppIcon.icns
           rm -rf "$(dirname "$ICONSET_DIR")"
+          codesign --force --deep --sign - build/bin/GitCheckCommits.app
+          codesign --verify --deep --strict build/bin/GitCheckCommits.app
           ditto -c -k --sequesterRsrc --keepParent build/bin/GitCheckCommits.app "dist-release/${{ matrix.asset_name }}"
 
       - name: Package release asset (Linux)
