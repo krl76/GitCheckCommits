@@ -27,6 +27,11 @@ export const createReposSlice =
         });
     };
 
+    const refreshRepoListOnly = async () => {
+      const [repos, repoGroups] = await Promise.all([api.listRepos(), api.listRepoGroups()]);
+      set({ repos, repoGroups });
+    };
+
     return {
       repos: [],
       repoGroups: [],
@@ -160,11 +165,11 @@ export const createReposSlice =
           if (memberRepoIds.length > 0) {
             await api.moveRepos(created.id, memberRepoIds);
           }
-          await get().refreshRepos();
+          await refreshRepoListOnly();
           return created;
         } catch (err) {
           if (created) {
-            await get().refreshRepos();
+            await refreshRepoListOnly();
           }
           set({ toast: String(err) });
           return null;
@@ -200,7 +205,7 @@ export const createReposSlice =
             repoGroups: state.repoGroups.filter((g) => g.id !== id),
             repos: state.repos.map((r) => (r.groupId === id ? { ...r, groupId: null } : r)),
           }));
-          await get().refreshRepos();
+          await refreshRepoListOnly();
         } catch (err) {
           set({ toast: String(err) });
         }
@@ -257,7 +262,7 @@ export const createReposSlice =
       autoGroupReposByOwner: async () => {
         try {
           const count = await api.autoGroupReposByOwner();
-          await get().refreshRepos();
+          await refreshRepoListOnly();
           if (count > 0) {
             set({ toast: tr("groupedReposToast", { count }) });
           }

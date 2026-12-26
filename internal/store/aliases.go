@@ -9,11 +9,15 @@ import (
 
 func (s *Store) ListRawAuthorIdentities(ctx context.Context) ([]RawAuthorIdentity, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT author_email_norm,
-		       (SELECT c2.author_name FROM commits c2 WHERE c2.author_email_norm = c.author_email_norm ORDER BY c2.authored_at DESC LIMIT 1) AS latest_name,
-		       COUNT(*) AS cnt
-		FROM commits c
-		GROUP BY author_email_norm
+		SELECT author_email_norm, author_name AS latest_name, cnt
+		FROM (
+			SELECT author_email_norm,
+			       author_name,
+			       COUNT(*) OVER (PARTITION BY author_email_norm) AS cnt,
+			       ROW_NUMBER() OVER (PARTITION BY author_email_norm ORDER BY authored_at DESC, rowid DESC) AS rn
+			FROM commits
+		)
+		WHERE rn = 1
 		ORDER BY cnt DESC`)
 	if err != nil {
 		return nil, err
