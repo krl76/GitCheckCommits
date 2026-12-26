@@ -637,7 +637,12 @@ func TestGooseMigrationsFreshAndLegacyBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open raw: %v", err)
 	}
-	if _, err := raw.Exec(schemaSQL); err != nil {
+	base, err := baselineSQL()
+	if err != nil {
+		raw.Close()
+		t.Fatalf("baselineSQL: %v", err)
+	}
+	if _, err := raw.Exec(base); err != nil {
 		raw.Close()
 		t.Fatalf("create legacy schema: %v", err)
 	}
@@ -652,6 +657,95 @@ func TestGooseMigrationsFreshAndLegacyBaseline(t *testing.T) {
 	}
 	if version != 2 {
 		t.Fatalf("legacy goose version = %d, want 2", version)
+	}
+}
+
+func TestGooseMigrationsOlderLegacyMissingTables(t *testing.T) {
+	ctx := context.Background()
+	olderSchema := `
+		CREATE TABLE repositories (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			source_type TEXT NOT NULL,
+			source_location TEXT NOT NULL UNIQUE,
+			cache_path TEXT NOT NULL,
+			default_branch TEXT NOT NULL DEFAULT '',
+			has_token INTEGER NOT NULL DEFAULT 0,
+			last_synced_at INTEGER,
+			last_error TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL
+		);
+		CREATE TABLE commits (
+			repo_id INTEGER NOT NULL,
+			sha TEXT NOT NULL,
+			author_name TEXT NOT NULL,
+			author_email TEXT NOT NULL,
+			author_email_norm TEXT NOT NULL,
+			authored_at INTEGER NOT NULL,
+			subject TEXT NOT NULL,
+			parent_count INTEGER NOT NULL,
+			is_merge INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (repo_id, sha)
+		);
+	`
+	for _, tc := range []struct {
+		name       string
+		stampGoose bool
+	}{
+		{name: "without goose_db_version", stampGoose: false},
+		{name: "with goose_db_version already stamped", stampGoose: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "older.db")
+			raw, err := sql.Open("sqlite3", dbPath)
+			if err != nil {
+				t.Fatalf("open raw: %v", err)
+			}
+			if _, err := raw.Exec(olderSchema); err != nil {
+				raw.Close()
+				t.Fatalf("create older schema: %v", err)
+			}
+			if tc.stampGoose {
+				if _, err := raw.Exec(`
+					CREATE TABLE goose_db_version (
+						id INTEGER PRIMARY KEY AUTOINCREMENT,
+						version_id INTEGER NOT NULL,
+						is_applied INTEGER NOT NULL,
+						tstamp TIMESTAMP DEFAULT (datetime('now'))
+					);
+					INSERT INTO goose_db_version (version_id, is_applied) VALUES (0, 1), (1, 1), (2, 1);
+				`); err != nil {
+					raw.Close()
+					t.Fatalf("stamp goose: %v", err)
+				}
+			}
+			raw.Close()
+
+			st, err := Open(dbPath)
+			if err != nil {
+				t.Fatalf("open older legacy db: %v", err)
+			}
+			defer st.Close()
+
+			for _, table := range []string{
+				"repo_groups",
+				"github_profiles",
+				"github_profile_repos",
+				"github_profile_activity",
+				"unified_profiles",
+				"unified_profile_members",
+				"settings",
+				"noise_rules",
+			} {
+				var count int
+				if err := st.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&count); err != nil {
+					t.Fatalf("check table %s: %v", table, err)
+				}
+				if count != 1 {
+					t.Fatalf("expected table %s to exist after migration", table)
+				}
+			}
+		})
 	}
 }
 
