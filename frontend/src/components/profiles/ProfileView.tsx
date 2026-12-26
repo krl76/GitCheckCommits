@@ -31,6 +31,7 @@ import { isDarkTheme } from "../../utils/themes";
 import { prefersReducedMotion } from "../../utils/motion";
 import { EChartBox } from "../charts/EChartBox";
 import { DateRangePicker } from "../common/DateRangePicker";
+import { Select } from "../common/Select";
 import { WrappedModal } from "../modals/WrappedModal";
 import { DeviceFlowCard } from "./DeviceFlowCard";
 import { GitHubIcon } from "../common/GitHubIcon";
@@ -86,11 +87,6 @@ function formatStreakRange(start: string | null, end: string | null, locale: str
   if (start === end) return startLabel;
   const endLabel = fmt.format(new Date(parseDayUTC(end)));
   return `${startLabel} → ${endLabel}`;
-}
-
-function repoPushedDay(pushedAt: number | null | undefined): string | null {
-  if (!pushedAt || pushedAt <= 0) return null;
-  return formatDayUTC(pushedAt * 1000);
 }
 
 function repoOwner(repo: GitHubProfileRepo): string {
@@ -503,18 +499,6 @@ export function ProfileView() {
     }
     return map;
   }, [detail?.activity, activePeriodData]);
-
-  const reposByPushedDay = useMemo(() => {
-    const map = new Map<string, GitHubProfileRepo[]>();
-    for (const r of detail?.repos ?? []) {
-      const day = repoPushedDay(r.pushedAt);
-      if (!day) continue;
-      const list = map.get(day);
-      if (list) list.push(r);
-      else map.set(day, [r]);
-    }
-    return map;
-  }, [detail?.repos]);
 
   const activityOption = useMemo<EChartsOption>(() => {
     const sorted = [...filteredActivity].sort((a, b) => a.dayBucket.localeCompare(b.dayBucket));
@@ -995,8 +979,6 @@ export function ProfileView() {
     tracked: ownershipScopedRepos.filter((r) => r.trackedRepoId != null).length,
   };
   const selectedDayCommits = selectedDay ? (commitsByDay.get(selectedDay) ?? 0) : 0;
-  const selectedDayRepos = selectedDay ? (reposByPushedDay.get(selectedDay) ?? []) : [];
-  const hoveredCellRepos = hoveredCell ? (reposByPushedDay.get(hoveredCell.date) ?? []) : [];
 
   return (
     <div className="space-y-5">
@@ -1484,26 +1466,6 @@ export function ProfileView() {
                 <span className="text-[#58a6ff] font-medium font-mono">
                   {plural("commitsCountPlural", selectedDayCommits)}
                 </span>
-                {selectedDayRepos.length > 0 && (
-                  <>
-                    <span className="text-[var(--text-muted)]">·</span>
-                    <div className="flex flex-wrap items-center gap-1">
-                      {selectedDayRepos.slice(0, 4).map((r) => (
-                        <span
-                          key={r.fullName || r.repoName}
-                          className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-default)] text-[var(--text-primary)]"
-                        >
-                          {r.repoName}
-                        </span>
-                      ))}
-                      {selectedDayRepos.length > 4 && (
-                        <span className="text-[11px] text-[var(--text-muted)]">
-                          +{selectedDayRepos.length - 4}
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
               </div>
               <button
                 type="button"
@@ -1617,17 +1579,18 @@ export function ProfileView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label={t("sortBy")}
+            <Select
+              ariaLabel={t("sortBy")}
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as RepoSort)}
-              className="text-xs px-2 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
-            >
-              <option value="stars">{t("sortStars")}</option>
-              <option value="pushed">{t("sortPushed")}</option>
-              <option value="name">{t("sortName")}</option>
-              <option value="forks">{t("sortForks")}</option>
-            </select>
+              onChange={(v) => setSortBy(v as RepoSort)}
+              className="text-xs px-2 py-1.5 bg-[var(--bg-canvas)]"
+              options={[
+                { value: "stars", label: t("sortStars") },
+                { value: "pushed", label: t("sortPushed") },
+                { value: "name", label: t("sortName") },
+                { value: "forks", label: t("sortForks") },
+              ]}
+            />
 
             <div className="relative w-52">
               <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -1777,18 +1740,6 @@ export function ProfileView() {
             <strong className="text-[var(--text-primary)] font-mono">{hoveredCell.commits}</strong>{" "}
             {hoveredCell.commits === 1 ? t("contributionSingular") : t("contributionsLower")}
           </div>
-          {hoveredCellRepos.length > 0 && (
-            <div className="mt-1.5 pt-1 border-t border-[var(--border-default)] space-y-0.5">
-              {hoveredCellRepos.slice(0, 4).map((r) => (
-                <div key={r.fullName || r.repoName} className="font-mono text-[10px] text-[#58a6ff] truncate">
-                  {r.repoName}
-                </div>
-              ))}
-              {hoveredCellRepos.length > 4 && (
-                <div className="text-[10px] text-[var(--text-muted)]">+{hoveredCellRepos.length - 4} {t("moreCount")}</div>
-              )}
-            </div>
-          )}
         </div>
       )}
 

@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import type { AliasGroup, AliasState } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
+import { Select } from "../common/Select";
 import { Modal } from "./Modal";
 
 const ALIAS_DRAG_MIME = "application/x-gcc-alias-email";
@@ -487,18 +488,19 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
               </h3>
               {selected.length >= 1 && state.groups.length > 0 && (
                 <div className="flex items-center gap-2 p-2 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/50">
-                  <select
-                    aria-label={t("targetGroup")}
-                    value={targetGroupId ?? state.groups[0]?.id ?? ""}
-                    onChange={(e) => setTargetGroupId(Number(e.target.value))}
-                    className="flex-1 px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-xs"
-                  >
-                    {state.groups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.canonicalName}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex-1 min-w-0">
+                    <Select
+                      ariaLabel={t("targetGroup")}
+                      fullWidth
+                      value={String(targetGroupId ?? state.groups[0]?.id ?? "")}
+                      onChange={(v) => setTargetGroupId(Number(v))}
+                      className="px-2 py-1 bg-[var(--bg-canvas)] text-xs"
+                      options={state.groups.map((g) => ({
+                        value: String(g.id),
+                        label: g.canonicalName,
+                      }))}
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => void handleAddSelectedToGroup()}

@@ -9,6 +9,7 @@ import {
   parseCustomTheme,
   type CustomThemeColors,
 } from "../../utils/themes";
+import { Select } from "../common/Select";
 import { UpdateProgressBar } from "../common/UpdateProgressBar";
 import { Modal } from "./Modal";
 
@@ -154,18 +155,17 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             <label htmlFor="settings-language" className="block mb-1 text-[var(--text-muted)]">
               {t("language")}
             </label>
-            <select
+            <Select
               id="settings-language"
+              fullWidth
               value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
-            >
-              {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setLanguage(v)}
+              className="px-3 py-1.5 bg-[var(--bg-canvas)]"
+              options={LANGUAGE_OPTIONS.map((opt) => ({
+                value: opt.code,
+                label: opt.label,
+              }))}
+            />
           </div>
 
           <div className="space-y-2">
@@ -308,32 +308,36 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             <label htmlFor="settings-timezone" className="block mb-1 text-[var(--text-muted)]">
               {t("timezoneLabel")}
             </label>
-            <select
+            <Select
               id="settings-timezone"
+              fullWidth
               value={timezoneMode}
-              onChange={(e) => setTimezoneMode(e.target.value === "author" ? "author" : "utc")}
-              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
-            >
-              <option value="utc">{t("timezoneUtc")}</option>
-              <option value="author">{t("timezoneAuthor")}</option>
-            </select>
+              onChange={(v) => setTimezoneMode(v === "author" ? "author" : "utc")}
+              className="px-3 py-1.5 bg-[var(--bg-canvas)]"
+              options={[
+                { value: "utc", label: t("timezoneUtc") },
+                { value: "author", label: t("timezoneAuthor") },
+              ]}
+            />
           </div>
 
           <div>
             <label htmlFor="settings-auto-sync" className="block mb-1 text-[var(--text-muted)]">
               {t("autoSync")}
             </label>
-            <select
+            <Select
               id="settings-auto-sync"
-              value={autoSyncIntervalMin}
-              onChange={(e) => setAutoSyncIntervalMin(Number(e.target.value))}
-              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
-            >
-              <option value={0}>{t("autoSyncOff")}</option>
-              <option value={15}>{t("autoSync15m")}</option>
-              <option value={30}>{t("autoSync30m")}</option>
-              <option value={60}>{t("autoSync60m")}</option>
-            </select>
+              fullWidth
+              value={String(autoSyncIntervalMin)}
+              onChange={(v) => setAutoSyncIntervalMin(Number(v))}
+              className="px-3 py-1.5 bg-[var(--bg-canvas)]"
+              options={[
+                { value: "0", label: t("autoSyncOff") },
+                { value: "15", label: t("autoSync15m") },
+                { value: "30", label: t("autoSync30m") },
+                { value: "60", label: t("autoSync60m") },
+              ]}
+            />
           </div>
 
           <div>

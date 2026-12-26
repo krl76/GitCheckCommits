@@ -3,6 +3,7 @@ import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import type { MetricType, PeriodPreset } from "../../api/types";
 import { usePlural, useT } from "../../i18n";
 import { RepoOwnerIcon } from "../common/AuthorAvatar";
+import { Select } from "../common/Select";
 
 export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () => void; onOpenNoise: () => void }) {
   const t = useT();
@@ -81,50 +82,55 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <select
+        <Select
+          ariaLabel={t("branchDefault")}
           value={branchMode === "specific" ? `specific:${branchName}` : branchMode}
-          onChange={(e) => {
-            const v = e.target.value;
+          onChange={(v) => {
             if (v === "default" || v === "all") setBranchFilter(v);
             else setBranchFilter("specific", v.replace("specific:", ""));
           }}
-          className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
-        >
-          <option value="default">{t("branchDefault")}</option>
-          <option value="all">{t("branchAll")}</option>
-          {branches.map((b) => (
-            <option key={b} value={`specific:${b}`}>
-              {t("branchPrefix")} {b}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "default", label: t("branchDefault") },
+            { value: "all", label: t("branchAll") },
+            ...branches.map((b) => ({
+              value: `specific:${b}`,
+              label: `${t("branchPrefix")} ${b}`,
+            })),
+          ]}
+        />
 
-        <select
+        <Select
+          ariaLabel={t("periodAll")}
           value={periodPreset}
-          onChange={(e) => setPeriodPreset(e.target.value as PeriodPreset)}
-          className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
-        >
-          <option value="all">{t("periodAll")}</option>
-          <option value="30d">{t("period30d")}</option>
-          <option value="3m">{t("period3m")}</option>
-          <option value="1y">{t("period1y")}</option>
-          {periodPreset === "custom" && <option value="custom">{t("periodCustom")}</option>}
-        </select>
+          onChange={(v) => setPeriodPreset(v as PeriodPreset)}
+          options={[
+            { value: "all", label: t("periodAll") },
+            { value: "30d", label: t("period30d") },
+            { value: "3m", label: t("period3m") },
+            { value: "1y", label: t("period1y") },
+            ...(periodPreset === "custom" ? [{ value: "custom", label: t("periodCustom") }] : []),
+          ]}
+        />
 
-        <select
+        <Select
+          ariaLabel={t("metricCommits")}
           value={metric}
-          onChange={(e) => setMetric(e.target.value as MetricType)}
+          onChange={(v) => setMetric(v as MetricType)}
           title={commitsOnly ? t("lineStatsUnavailableCommitsOnly") : undefined}
-          className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
-        >
-          <option value="commits">{t("metricCommits")}</option>
-          <option value="additions" disabled={commitsOnly}>
-            {t("metricAdditions")}{commitsOnly ? ` ${t("notApplicable")}` : ""}
-          </option>
-          <option value="deletions" disabled={commitsOnly}>
-            {t("metricDeletions")}{commitsOnly ? ` ${t("notApplicable")}` : ""}
-          </option>
-        </select>
+          options={[
+            { value: "commits", label: t("metricCommits") },
+            {
+              value: "additions",
+              label: `${t("metricAdditions")}${commitsOnly ? ` ${t("notApplicable")}` : ""}`,
+              disabled: commitsOnly,
+            },
+            {
+              value: "deletions",
+              label: `${t("metricDeletions")}${commitsOnly ? ` ${t("notApplicable")}` : ""}`,
+              disabled: commitsOnly,
+            },
+          ]}
+        />
 
         <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] cursor-pointer">
           <input
