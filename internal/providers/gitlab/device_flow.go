@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/krl76/GitCheckCommits/internal/github"
+	"github.com/krl76/GitCheckCommits/internal/providers"
 )
 
 const (
@@ -22,7 +22,7 @@ const (
 )
 
 // StartDeviceFlow initiates the GitLab OAuth Device Authorization Grant flow.
-func (c *Client) StartDeviceFlow(ctx context.Context, baseURL, clientID string) (github.DeviceCodeResponse, error) {
+func (c *Client) StartDeviceFlow(ctx context.Context, baseURL, clientID string) (providers.DeviceCodeResponse, error) {
 	base := c.resolveBaseURL(baseURL)
 	id := strings.TrimSpace(clientID)
 	if id == "" {
@@ -36,7 +36,7 @@ func (c *Client) StartDeviceFlow(ctx context.Context, baseURL, clientID string) 
 	endpoint := base + "/oauth/authorize_device"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return github.DeviceCodeResponse{}, fmt.Errorf("build GitLab device code request: %w", err)
+		return providers.DeviceCodeResponse{}, fmt.Errorf("build GitLab device code request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -44,16 +44,16 @@ func (c *Client) StartDeviceFlow(ctx context.Context, baseURL, clientID string) 
 
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
-		return github.DeviceCodeResponse{}, fmt.Errorf("GitLab device code request failed: %w", err)
+		return providers.DeviceCodeResponse{}, fmt.Errorf("GitLab device code request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		if msg := strings.TrimSpace(string(body)); msg != "" {
-			return github.DeviceCodeResponse{}, fmt.Errorf("GitLab device code error %d: %s", resp.StatusCode, msg)
+			return providers.DeviceCodeResponse{}, fmt.Errorf("GitLab device code error %d: %s", resp.StatusCode, msg)
 		}
-		return github.DeviceCodeResponse{}, fmt.Errorf("GitLab device code error %d", resp.StatusCode)
+		return providers.DeviceCodeResponse{}, fmt.Errorf("GitLab device code error %d", resp.StatusCode)
 	}
 
 	var raw struct {
@@ -67,16 +67,16 @@ func (c *Client) StartDeviceFlow(ctx context.Context, baseURL, clientID string) 
 		ErrorDescription        string `json:"error_description"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		return github.DeviceCodeResponse{}, fmt.Errorf("decode GitLab device code response: %w", err)
+		return providers.DeviceCodeResponse{}, fmt.Errorf("decode GitLab device code response: %w", err)
 	}
 	if raw.Error != "" {
 		if raw.ErrorDescription != "" {
-			return github.DeviceCodeResponse{}, fmt.Errorf("GitLab device flow error (%s): %s", raw.Error, raw.ErrorDescription)
+			return providers.DeviceCodeResponse{}, fmt.Errorf("GitLab device flow error (%s): %s", raw.Error, raw.ErrorDescription)
 		}
-		return github.DeviceCodeResponse{}, fmt.Errorf("GitLab device flow error: %s", raw.Error)
+		return providers.DeviceCodeResponse{}, fmt.Errorf("GitLab device flow error: %s", raw.Error)
 	}
 	if strings.TrimSpace(raw.DeviceCode) == "" || strings.TrimSpace(raw.UserCode) == "" {
-		return github.DeviceCodeResponse{}, fmt.Errorf("GitLab device code response missing device_code or user_code")
+		return providers.DeviceCodeResponse{}, fmt.Errorf("GitLab device code response missing device_code or user_code")
 	}
 
 	verifyURI := strings.TrimSpace(raw.VerificationURI)
@@ -84,7 +84,7 @@ func (c *Client) StartDeviceFlow(ctx context.Context, baseURL, clientID string) 
 		verifyURI = strings.TrimSpace(raw.VerificationURIComplete)
 	}
 
-	return github.DeviceCodeResponse{
+	return providers.DeviceCodeResponse{
 		DeviceCode:      raw.DeviceCode,
 		UserCode:        raw.UserCode,
 		VerificationURI: verifyURI,

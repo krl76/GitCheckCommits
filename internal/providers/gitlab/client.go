@@ -13,8 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/krl76/GitCheckCommits/internal/github"
-
+	"github.com/krl76/GitCheckCommits/internal/providers"
 	"github.com/krl76/GitCheckCommits/internal/retryhttp"
 )
 
@@ -92,8 +91,8 @@ func ParseProfileInput(input string) (baseURL, username string, err error) {
 
 // FetchProfile loads a GitLab user's profile, projects, and recent events.
 // When token is provided and belongs to username, private projects are included.
-func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token string) (github.ProfilePayload, error) {
-	var out github.ProfilePayload
+func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token string) (providers.ProfilePayload, error) {
+	var out providers.ProfilePayload
 	base := c.resolveBaseURL(baseURL)
 	tok := strings.TrimSpace(token)
 
@@ -114,9 +113,9 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 		return out, err
 	}
 
-	out.Repos = make([]github.RepoData, 0, len(rawProjects))
+	out.Repos = make([]providers.RepoData, 0, len(rawProjects))
 	for _, p := range rawProjects {
-		out.Repos = append(out.Repos, github.RepoData{
+		out.Repos = append(out.Repos, providers.RepoData{
 			RepoName:    p.Path,
 			FullName:    p.PathWithNamespace,
 			Description: p.Description,
@@ -133,7 +132,7 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 
 	c.populatePrimaryLanguages(ctx, base, tok, rawProjects, out.Repos)
 
-	out.Profile = github.ProfileData{
+	out.Profile = providers.ProfileData{
 		Login:       rawUser.Username,
 		DisplayName: rawUser.Name,
 		AvatarURL:   rawUser.AvatarURL,
@@ -156,7 +155,7 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 		if err != nil {
 			if status == http.StatusForbidden || status == http.StatusNotFound {
 				if page == 1 {
-					out.Activity = []github.ActivityDay{}
+					out.Activity = []providers.ActivityDay{}
 					return out, nil
 				}
 				break
@@ -181,11 +180,11 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 }
 
 // FetchContributionsForYear aggregates a GitLab user's push events for a calendar year.
-func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, username, token string, year int) (github.YearActivityPayload, error) {
-	out := github.YearActivityPayload{
+func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, username, token string, year int) (providers.YearActivityPayload, error) {
+	out := providers.YearActivityPayload{
 		Year:     year,
-		Activity: []github.ActivityDay{},
-		TopRepos: []github.YearRepoContribution{},
+		Activity: []providers.ActivityDay{},
+		TopRepos: []providers.YearRepoContribution{},
 	}
 	base := c.resolveBaseURL(baseURL)
 	tok := strings.TrimSpace(token)
@@ -259,7 +258,7 @@ func (c *Client) resolveUser(ctx context.Context, base, username, token string) 
 	return users[0], false, nil
 }
 
-func (c *Client) populatePrimaryLanguages(ctx context.Context, base, token string, projects []glProject, repos []github.RepoData) {
+func (c *Client) populatePrimaryLanguages(ctx context.Context, base, token string, projects []glProject, repos []providers.RepoData) {
 	limit := len(projects)
 	if limit > len(repos) {
 		limit = len(repos)
@@ -306,9 +305,9 @@ func pickPrimaryLanguage(langs map[string]float64) string {
 	return bestLang
 }
 
-func (c *Client) resolveTopRepos(ctx context.Context, base, token string, projectCommits map[int64]int) []github.YearRepoContribution {
+func (c *Client) resolveTopRepos(ctx context.Context, base, token string, projectCommits map[int64]int) []providers.YearRepoContribution {
 	if len(projectCommits) == 0 {
-		return []github.YearRepoContribution{}
+		return []providers.YearRepoContribution{}
 	}
 
 	ids := make([]int64, 0, len(projectCommits))
@@ -316,7 +315,7 @@ func (c *Client) resolveTopRepos(ctx context.Context, base, token string, projec
 		ids = append(ids, id)
 	}
 
-	resolved := make([]github.YearRepoContribution, len(ids))
+	resolved := make([]providers.YearRepoContribution, len(ids))
 	sem := make(chan struct{}, maxConcurrentRequests)
 	var wg sync.WaitGroup
 	for i, id := range ids {
@@ -326,7 +325,7 @@ func (c *Client) resolveTopRepos(ctx context.Context, base, token string, projec
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			entry := github.YearRepoContribution{
+			entry := providers.YearRepoContribution{
 				FullName: fmt.Sprintf("project-%d", projectID),
 				Commits:  projectCommits[projectID],
 			}
@@ -487,9 +486,9 @@ func (c *Client) fetchContributionCalendar(ctx context.Context, base, token, use
 
 // mergeCalendarActivity takes the per-day counts from GitLab's calendar and
 // keeps the merge request / issue counters from the events feed.
-func mergeCalendarActivity(cal glContributionCalendar, events []glEvent) []github.ActivityDay {
+func mergeCalendarActivity(cal glContributionCalendar, events []glEvent) []providers.ActivityDay {
 	fromEvents, _, _ := aggregateEventsWithOffset(events, 0, cal.UTCOffset)
-	buckets := make(map[string]*github.ActivityDay)
+	buckets := make(map[string]*providers.ActivityDay)
 	for _, d := range cal.Days {
 		if d.Count <= 0 || strings.TrimSpace(d.Date) == "" {
 			continue
@@ -512,8 +511,8 @@ func mergeCalendarActivity(cal glContributionCalendar, events []glEvent) []githu
 // branch or tag deletion, plus the merge request / issue counters kept apart.
 // A commit is never counted on its own — a 3600-commit branch push is one
 // contribution, which is what kills the spikes for good.
-func aggregateEventsWithOffset(events []glEvent, filterYear, offsetSec int) ([]github.ActivityDay, int, map[int64]int) {
-	buckets := make(map[string]*github.ActivityDay)
+func aggregateEventsWithOffset(events []glEvent, filterYear, offsetSec int) ([]providers.ActivityDay, int, map[int64]int) {
+	buckets := make(map[string]*providers.ActivityDay)
 	projectCommits := make(map[int64]int)
 	seen := make(map[int64]struct{}, len(events))
 	total := 0
@@ -555,24 +554,24 @@ func aggregateEventsWithOffset(events []glEvent, filterYear, offsetSec int) ([]g
 	return sortedActivity(buckets), total, projectCommits
 }
 
-func sortedActivity(buckets map[string]*github.ActivityDay) []github.ActivityDay {
+func sortedActivity(buckets map[string]*providers.ActivityDay) []providers.ActivityDay {
 	keys := make([]string, 0, len(buckets))
 	for k := range buckets {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 
-	out := make([]github.ActivityDay, 0, len(keys))
+	out := make([]providers.ActivityDay, 0, len(keys))
 	for _, k := range keys {
 		out = append(out, *buckets[k])
 	}
 	return out
 }
 
-func ensureBucket(buckets map[string]*github.ActivityDay, day string) *github.ActivityDay {
+func ensureBucket(buckets map[string]*providers.ActivityDay, day string) *providers.ActivityDay {
 	b, ok := buckets[day]
 	if !ok {
-		b = &github.ActivityDay{DayBucket: day}
+		b = &providers.ActivityDay{DayBucket: day}
 		buckets[day] = b
 	}
 	return b

@@ -20,8 +20,8 @@ import (
 
 	"github.com/krl76/GitCheckCommits/internal/analytics"
 	"github.com/krl76/GitCheckCommits/internal/gitexec"
-	"github.com/krl76/GitCheckCommits/internal/github"
-	"github.com/krl76/GitCheckCommits/internal/gitlab"
+	"github.com/krl76/GitCheckCommits/internal/providers/github"
+	"github.com/krl76/GitCheckCommits/internal/providers/gitlab"
 	"github.com/krl76/GitCheckCommits/internal/identity"
 	"github.com/krl76/GitCheckCommits/internal/keyring"
 	"github.com/krl76/GitCheckCommits/internal/repo"

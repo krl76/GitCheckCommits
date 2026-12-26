@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/krl76/GitCheckCommits/internal/providers"
 )
 
 const (
@@ -22,13 +24,7 @@ const (
 )
 
 // DeviceCodeResponse holds the device authorization payload returned by GitHub.
-type DeviceCodeResponse struct {
-	DeviceCode      string `json:"deviceCode"`
-	UserCode        string `json:"userCode"`
-	VerificationURI string `json:"verificationUri"`
-	ExpiresIn       int    `json:"expiresIn"`
-	Interval        int    `json:"interval"`
-}
+type DeviceCodeResponse = providers.DeviceCodeResponse
 
 func (c *Client) authBaseURL() string {
 	if c != nil && strings.TrimSpace(c.AuthBaseURL) != "" {
