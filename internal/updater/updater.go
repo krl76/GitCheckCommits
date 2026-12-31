@@ -611,6 +611,11 @@ func isAppTranslocatedPath(path string) bool {
 	return strings.Contains(filepath.ToSlash(path), "/AppTranslocation/")
 }
 
+// CanWriteDir reports whether dir accepts new files from the current process.
+func CanWriteDir(dir string) bool {
+	return isDirWritable(dir)
+}
+
 func isDirWritable(dir string) bool {
 	f, err := os.CreateTemp(dir, ".gcc-write-test-*")
 	if err != nil {

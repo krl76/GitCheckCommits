@@ -131,13 +131,25 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 
 	switch runtime.GOOS {
 	case "windows":
-		if err := updater.ApplyWindowsUpdate(currentExe, tmpPath); err != nil {
-			return fail(err)
-		}
 		installPath := updater.InstalledPath(currentExe)
-		if err := updater.BeginUpdateTrial(installPath); err != nil {
-			_ = updater.RollbackUpdate(installPath)
-			return fail(err)
+		writable := updater.CanWriteDir(filepath.Dir(currentExe))
+		if writable {
+			if err := updater.ApplyWindowsUpdate(currentExe, tmpPath); err != nil {
+				return fail(err)
+			}
+			if err := updater.BeginUpdateTrial(installPath); err != nil {
+				_ = updater.RollbackUpdate(installPath)
+				return fail(err)
+			}
+		} else {
+			emitProgress(updater.UpdateProgress{
+				Stage:   "installing",
+				Percent: 100,
+				Message: "Requesting administrator permission...",
+			})
+			if err := updater.ApplyWindowsUpdateElevated(currentExe, tmpPath); err != nil {
+				return fail(err)
+			}
 		}
 		emitProgress(updater.UpdateProgress{
 			Stage:   "done",
@@ -145,7 +157,9 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 			Message: "Restarting...",
 		})
 		if err := exec.Command(currentExe, relaunchFlag()).Start(); err != nil {
-			_ = updater.RollbackUpdate(installPath)
+			if writable {
+				_ = updater.RollbackUpdate(installPath)
+			}
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
 		quitApplication()
