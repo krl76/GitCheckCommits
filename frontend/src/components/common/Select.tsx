@@ -135,7 +135,7 @@ export function Select({
       </button>
 
       {open && (
-        <ul
+        <div
           id={listboxId}
           role="listbox"
           className={`absolute z-50 mt-1 max-h-64 min-w-full w-max overflow-y-auto rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] p-1 shadow-xl ${menuClassName}`}
@@ -144,9 +144,10 @@ export function Select({
             const isSelected = opt.value === value;
             const isActive = idx === activeIndex;
             return (
-              <li
+              <div
                 key={opt.value}
                 role="option"
+                tabIndex={-1}
                 aria-selected={isSelected}
                 aria-disabled={opt.disabled || undefined}
                 onMouseEnter={() => !opt.disabled && setActiveIndex(idx)}
@@ -164,10 +165,10 @@ export function Select({
               >
                 <span className="truncate">{opt.label}</span>
                 {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[#58a6ff]" />}
-              </li>
+              </div>
             );
           })}
-        </ul>
+        </div>
       )}
     </div>
   );
