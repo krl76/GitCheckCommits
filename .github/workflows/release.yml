@@ -88,12 +88,18 @@ jobs:
 
       - name: Build Wails binary (Windows)
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build/bin | Out-Null
-          $env:CGO_ENABLED = "0"
-          $env:GOOS = "windows"
-          $env:GOARCH = "amd64"
-          go build -tags "production purego" -trimpath -ldflags "-s -w -H windowsgui -X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=$env:APP_VERSION" -o build/bin/GitCheckCommits.exe .
+          ./build/windows/generate-syso.ps1 -Version $env:APP_VERSION -Arch amd64 -Out rsrc_windows_amd64.syso
+          try {
+            $env:CGO_ENABLED = "0"
+            $env:GOOS = "windows"
+            $env:GOARCH = "amd64"
+            go build -tags "production purego" -trimpath -ldflags "-s -w -H windowsgui -X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=$env:APP_VERSION" -o build/bin/GitCheckCommits.exe .
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue rsrc_windows_amd64.syso
+          }
 
       - name: Build Wails binary (macOS)
         if: runner.os == 'macOS'

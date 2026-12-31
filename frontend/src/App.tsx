@@ -49,6 +49,7 @@ export function App() {
     installingUpdate,
     setToast,
     loadInitial,
+    refreshStaleData,
     applyTheme,
     handleSyncProgress,
     handleUpdateProgress,
@@ -72,11 +73,23 @@ export function App() {
     void loadInitial();
     const unsub = api.onSyncProgress(handleSyncProgress);
     const unsubUpdate = api.onUpdateProgress(handleUpdateProgress);
+    const handleWake = () => {
+      if (document.visibilityState === "visible") {
+        void refreshStaleData();
+      }
+    };
+    const handleFocus = () => {
+      void refreshStaleData();
+    };
+    document.addEventListener("visibilitychange", handleWake);
+    window.addEventListener("focus", handleFocus);
     return () => {
+      document.removeEventListener("visibilitychange", handleWake);
+      window.removeEventListener("focus", handleFocus);
       if (typeof unsub === "function") unsub();
       if (typeof unsubUpdate === "function") unsubUpdate();
     };
-  }, [loadInitial, handleSyncProgress, handleUpdateProgress]);
+  }, [loadInitial, refreshStaleData, handleSyncProgress, handleUpdateProgress]);
 
   useEffect(() => {
     if (typeof api.saveUISession !== "function") return;

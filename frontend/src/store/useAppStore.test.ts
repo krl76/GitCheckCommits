@@ -5,6 +5,7 @@ vi.mock("../api/client", () => ({
     checkGitAvailable: vi.fn().mockResolvedValue({ available: true, version: "2.45.0", binaryPath: "git" }),
     getSettings: vi.fn().mockResolvedValue({ theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" }),
     listRepos: vi.fn().mockResolvedValue([]),
+    syncRepos: vi.fn().mockResolvedValue(undefined),
     listWorkspaces: vi.fn().mockResolvedValue([]),
     listRepoGroups: vi.fn().mockResolvedValue([]),
     createRepoGroup: vi.fn(),
@@ -462,5 +463,80 @@ describe("useAppStore", () => {
     expect(useAppStore.getState().updateDismissed).toBe(false);
     expect(useAppStore.getState().checkingUpdate).toBe(false);
     expect(useAppStore.getState().toast).toBe("Update available: 1.3.0");
+  });
+
+  it("loadInitial triggers background sync for all stale profiles and repos while skipping fresh ones", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const staleSec = nowSec - 31 * 60;
+    const freshSec = nowSec - 5 * 60;
+
+    const staleRepo = { ...makeRepo(1, "stale-repo"), lastSyncedAt: staleSec };
+    const neverSyncedRepo = { ...makeRepo(2, "never-synced-repo"), lastSyncedAt: null };
+    const freshRepo = { ...makeRepo(3, "fresh-repo"), lastSyncedAt: freshSec };
+
+    const staleProfile = { ...makeProfile(10, "stale-user"), lastSyncedAt: staleSec };
+    const neverSyncedProfile = { ...makeProfile(11, "never-user"), lastSyncedAt: null };
+    const freshProfile = { ...makeProfile(12, "fresh-user"), lastSyncedAt: freshSec };
+
+    vi.mocked(api.listRepos).mockResolvedValueOnce([staleRepo, neverSyncedRepo, freshRepo]);
+    vi.mocked(api.listGitHubProfiles)
+      .mockResolvedValueOnce([staleProfile, neverSyncedProfile, freshProfile])
+      .mockResolvedValue([staleProfile, neverSyncedProfile, freshProfile]);
+    vi.mocked(api.syncGitHubProfile).mockImplementation(async (id) =>
+      makeProfileDetail(id, id === 10 ? "stale-user" : "never-user"),
+    );
+
+    await useAppStore.getState().loadInitial();
+
+    await vi.waitFor(() => {
+      expect(api.syncRepos).toHaveBeenCalledWith([1, 2]);
+      expect(api.syncGitHubProfile).toHaveBeenCalledWith(10);
+      expect(api.syncGitHubProfile).toHaveBeenCalledWith(11);
+    });
+    expect(api.syncGitHubProfile).not.toHaveBeenCalledWith(12);
+  });
+
+  it("refreshStaleData skips already-syncing items and suppresses error toasts in background", async () => {
+    const staleSec = Math.floor(Date.now() / 1000) - 45 * 60;
+    useAppStore.setState({
+      repos: [
+        { ...makeRepo(1, "busy-repo"), lastSyncedAt: staleSec },
+        { ...makeRepo(2, "idle-stale"), lastSyncedAt: staleSec },
+      ],
+      syncProgress: {
+        1: { repoId: 1, stage: "fetching", processedCommits: 10, message: "fetching" },
+      },
+      profiles: [
+        { ...makeProfile(20, "busy-prof"), lastSyncedAt: staleSec },
+        { ...makeProfile(21, "idle-prof"), lastSyncedAt: staleSec },
+      ],
+      syncingProfileIds: { 20: true },
+      toast: null,
+    });
+    vi.mocked(api.syncRepos).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(api.syncGitHubProfile).mockRejectedValueOnce(new Error("rate limited"));
+
+    await useAppStore.getState().refreshStaleData(true);
+
+    expect(api.syncRepos).toHaveBeenCalledWith([2]);
+    expect(api.syncGitHubProfile).toHaveBeenCalledTimes(1);
+    expect(api.syncGitHubProfile).toHaveBeenCalledWith(21);
+    expect(useAppStore.getState().toast).toBeNull();
+  });
+
+  it("refreshStaleData respects cooldown unless forced", async () => {
+    const staleSec = Math.floor(Date.now() / 1000) - 60 * 60;
+    useAppStore.setState({
+      repos: [{ ...makeRepo(1, "stale-repo"), lastSyncedAt: staleSec }],
+      profiles: [],
+      syncProgress: {},
+      syncingProfileIds: {},
+    });
+
+    await useAppStore.getState().refreshStaleData(true);
+    expect(api.syncRepos).toHaveBeenCalledTimes(1);
+
+    await useAppStore.getState().refreshStaleData(false);
+    expect(api.syncRepos).toHaveBeenCalledTimes(1);
   });
 });

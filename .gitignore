@@ -5,7 +5,13 @@ build/*
 !build/darwin/
 build/darwin/Info.dev.plist
 !build/darwin/Info.plist
+!build/windows/
+!build/windows/icon.ico
+!build/windows/info.json
+!build/windows/wails.exe.manifest
+!build/windows/generate-syso.ps1
 *.exe
+*.syso
 frontend/dist/*
 !frontend/dist/gitkeep
 frontend/node_modules/

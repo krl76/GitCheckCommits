@@ -144,7 +144,7 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 			Percent: 100,
 			Message: "Restarting...",
 		})
-		if err := exec.Command(currentExe).Start(); err != nil {
+		if err := exec.Command(currentExe, relaunchFlag()).Start(); err != nil {
 			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
@@ -166,7 +166,7 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 			Percent: 100,
 			Message: "Restarting...",
 		})
-		if err := exec.Command("open", "-n", appPath).Start(); err != nil {
+		if err := exec.Command("open", "-n", appPath, "--args", relaunchFlag()).Start(); err != nil {
 			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
@@ -187,7 +187,7 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 			Percent: 100,
 			Message: "Restarting...",
 		})
-		if err := exec.Command(currentExe).Start(); err != nil {
+		if err := exec.Command(currentExe, relaunchFlag()).Start(); err != nil {
 			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}

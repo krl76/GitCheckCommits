@@ -23,6 +23,16 @@ import type {
 } from "../api/types";
 import type { TranslationKey } from "../i18n";
 
+export const STALE_SYNC_SECONDS = 30 * 60;
+
+export function isStaleSync(
+  lastSyncedAt: number | null | undefined,
+  nowSec = Math.floor(Date.now() / 1000),
+  thresholdSec = STALE_SYNC_SECONDS,
+): boolean {
+  return !lastSyncedAt || lastSyncedAt <= 0 || nowSec - lastSyncedAt >= thresholdSec;
+}
+
 export interface ReposSlice {
   repos: Repository[];
   repoGroups: RepoGroup[];
@@ -58,7 +68,7 @@ export interface ProfilesSlice {
 
   addGitHubProfile: (loginOrUrl: string, token: string, isSelf: boolean) => Promise<GitHubProfile | null>;
   addGitLabProfile: (usernameOrUrl: string, token: string, isSelf: boolean) => Promise<GitHubProfile | null>;
-  syncGitHubProfile: (id: number) => Promise<void>;
+  syncGitHubProfile: (id: number, silent?: boolean) => Promise<void>;
   updateGitHubProfileToken: (profileId: number, token: string) => Promise<void>;
   removeGitHubProfile: (id: number) => Promise<void>;
   setSelfGitHubProfile: (id: number) => Promise<void>;
@@ -132,6 +142,7 @@ export interface SettingsSlice {
 
 export interface AppStoreState extends ReposSlice, ProfilesSlice, DashboardSlice, UpdatesSlice, SettingsSlice {
   loadInitial: () => Promise<void>;
+  refreshStaleData: (forceCheck?: boolean) => Promise<void>;
 }
 
 export type AppSliceCreator<T> = StateCreator<AppStoreState, [], [], T>;

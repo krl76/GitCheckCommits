@@ -43,7 +43,8 @@ export const createProfilesSlice =
       }
     },
 
-    syncGitHubProfile: async (id) => {
+    syncGitHubProfile: async (id, silent = false) => {
+      if (get().syncingProfileIds[id]) return;
       set((state) => ({ syncingProfileIds: { ...state.syncingProfileIds, [id]: true } }));
       try {
         const detail = await api.syncGitHubProfile(id);
@@ -56,7 +57,7 @@ export const createProfilesSlice =
       } catch (err) {
         set((state) => ({
           syncingProfileIds: { ...state.syncingProfileIds, [id]: false },
-          toast: String(err),
+          ...(silent ? {} : { toast: String(err) }),
         }));
         try {
           const profiles = await api.listGitHubProfiles();

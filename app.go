@@ -135,9 +135,9 @@ func (a *App) startup(ctx context.Context) {
 		installPath = updater.InstalledPath(exe)
 		if rolledBack, err := updater.HandleUpdateStartup(installPath); err == nil && rolledBack {
 			if runtime.GOOS == "darwin" {
-				_ = exec.Command("open", "-n", installPath).Start()
+				_ = exec.Command("open", "-n", installPath, "--args", relaunchFlag()).Start()
 			} else {
-				_ = exec.Command(exe).Start()
+				_ = exec.Command(exe, relaunchFlag()).Start()
 			}
 			quitApplication()
 			return
@@ -220,6 +220,17 @@ func (a *App) saveWindowState(win application.Window) {
 	if width > 0 && height > 0 {
 		_ = windowstate.Save(a.windowStatePath, windowstate.State{Width: width, Height: height, X: x, Y: y})
 	}
+}
+
+func (a *App) currentLanguage() string {
+	if a.store == nil {
+		return "en"
+	}
+	lang, err := a.store.GetSetting(a.lifecycleCtx(), "language")
+	if err != nil || strings.TrimSpace(lang) == "" {
+		return "en"
+	}
+	return lang
 }
 
 func (a *App) lifecycleCtx() context.Context {

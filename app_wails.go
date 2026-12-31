@@ -24,3 +24,14 @@ func quitApplication() {
 		app.Quit()
 	}
 }
+
+func showWindow(win *application.WebviewWindow) {
+	if win == nil {
+		return
+	}
+	if win.IsMinimised() {
+		win.UnMinimise()
+	}
+	win.Show()
+	win.Focus()
+}

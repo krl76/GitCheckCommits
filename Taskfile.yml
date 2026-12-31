@@ -11,12 +11,21 @@ tasks:
     deps:
       - generate:bindings
       - build:frontend
+      - generate:syso
     cmds:
       - mkdir -p {{.BIN_DIR}}
       - >-
         go build -tags production
         -ldflags "-w -s -X github.com/krl76/GitCheckCommits/internal/updater.AppVersion={{.VERSION | default "dev"}}"
         -o "{{.BIN_DIR}}/{{.APP_NAME}}{{if eq OS "windows"}}.exe{{end}}" .
+      - cmd: powershell -NoProfile -Command "Remove-Item -Force -ErrorAction SilentlyContinue rsrc_windows_amd64.syso"
+        platforms: [windows]
+
+  generate:syso:
+    summary: Generates Windows resource file with icon, manifest, and version info
+    platforms: [windows]
+    cmds:
+      - powershell -NoProfile -ExecutionPolicy Bypass -File build/windows/generate-syso.ps1 -Version "{{.VERSION | default "0.0.0"}}" -Arch amd64 -Out rsrc_windows_amd64.syso
 
   generate:bindings:
     summary: Generates Wails v3 frontend bindings
