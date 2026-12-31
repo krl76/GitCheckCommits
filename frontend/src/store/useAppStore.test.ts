@@ -539,4 +539,57 @@ describe("useAppStore", () => {
     await useAppStore.getState().refreshStaleData(false);
     expect(api.syncRepos).toHaveBeenCalledTimes(1);
   });
+
+  it("loadInitial loads profileDetails when restoring profile, compare-profiles, or unified-profile viewMode", async () => {
+    const freshSec = Math.floor(Date.now() / 1000) - 60;
+    const alice = { ...makeProfile(1, "alice"), lastSyncedAt: freshSec };
+    const bob = { ...makeProfile(2, "bob"), lastSyncedAt: freshSec };
+    const aliceDetail = makeProfileDetail(1, "alice");
+    const bobDetail = makeProfileDetail(2, "bob");
+
+    vi.mocked(api.listGitHubProfiles).mockResolvedValue([alice, bob]);
+    vi.mocked(api.getGitHubProfileDetail).mockImplementation(async (id) =>
+      id === 1 ? aliceDetail : bobDetail,
+    );
+
+    // 1. Restored single profile
+    vi.mocked(api.getUISession).mockResolvedValueOnce({
+      viewMode: "profile",
+      selectedRepoIds: [],
+      selectedProfileIds: [1],
+      activeUnifiedProfileId: 0,
+    });
+    await useAppStore.getState().loadInitial();
+    expect(useAppStore.getState().viewMode).toBe("profile");
+    expect(useAppStore.getState().profileDetails[1]).toEqual(aliceDetail);
+
+    // 2. Restored compare-profiles
+    useAppStore.setState({ profileDetails: {} });
+    vi.mocked(api.getUISession).mockResolvedValueOnce({
+      viewMode: "compare-profiles",
+      selectedRepoIds: [],
+      selectedProfileIds: [1, 2],
+      activeUnifiedProfileId: 0,
+    });
+    await useAppStore.getState().loadInitial();
+    expect(useAppStore.getState().viewMode).toBe("compare-profiles");
+    expect(useAppStore.getState().profileDetails[1]).toEqual(aliceDetail);
+    expect(useAppStore.getState().profileDetails[2]).toEqual(bobDetail);
+
+    // 3. Restored unified-profile
+    useAppStore.setState({ profileDetails: {} });
+    vi.mocked(api.listUnifiedProfiles).mockResolvedValueOnce([
+      { id: 9, displayName: "Me", avatarUrl: "", memberIds: [1, 2], createdAt: 1700000000 },
+    ]);
+    vi.mocked(api.getUISession).mockResolvedValueOnce({
+      viewMode: "unified-profile",
+      selectedRepoIds: [],
+      selectedProfileIds: [],
+      activeUnifiedProfileId: 9,
+    });
+    await useAppStore.getState().loadInitial();
+    expect(useAppStore.getState().viewMode).toBe("unified-profile");
+    expect(useAppStore.getState().profileDetails[1]).toEqual(aliceDetail);
+    expect(useAppStore.getState().profileDetails[2]).toEqual(bobDetail);
+  });
 });

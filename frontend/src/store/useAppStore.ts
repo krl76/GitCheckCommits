@@ -148,6 +148,27 @@ export const useAppStore = create<AppStoreState>((set, get, apiStore) => {
           viewMode: restoredViewMode,
           appVersion,
         });
+        const profileIdsToLoad = new Set<number>();
+        if (restoredViewMode === "profile" || restoredViewMode === "compare-profiles") {
+          for (const pid of restoredProfileIds) profileIdsToLoad.add(pid);
+        } else if (restoredViewMode === "unified-profile" && restoredUnifiedId !== null) {
+          const unified = unifiedProfiles.find((u) => u.id === restoredUnifiedId);
+          for (const memberId of unified?.memberIds ?? []) profileIdsToLoad.add(memberId);
+        }
+        if (profileIdsToLoad.size > 0 && typeof api.getGitHubProfileDetail === "function") {
+          await Promise.all(
+            Array.from(profileIdsToLoad).map((pid) =>
+              api
+                .getGitHubProfileDetail(pid)
+                .then((detail) => {
+                  set((state) => ({
+                    profileDetails: { ...state.profileDetails, [pid]: detail },
+                  }));
+                })
+                .catch((err) => set({ toast: String(err) })),
+            ),
+          );
+        }
         if (selected.length > 0) {
           await get().refreshDashboard();
         }
