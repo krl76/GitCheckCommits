@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../../api/client";
-import type { CloneMode, GitHubProfileActivity, GitHubProfileRepo, YearActivityPayload } from "../../api/types";
+import type { CloneMode, GitHubProfileActivity, GitHubProfileRepo, TeamInsights, YearActivityPayload } from "../../api/types";
 import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getDateFormatter, getInitials } from "../../utils/format";
@@ -35,6 +35,23 @@ import { Select } from "../common/Select";
 import { WrappedModal } from "../modals/WrappedModal";
 import { DeviceFlowCard } from "./DeviceFlowCard";
 import { GitHubIcon } from "../common/GitHubIcon";
+import {
+  computeActivityRhythm,
+  computeHourlyRhythm,
+  computeProfileAchievements,
+  type ProfileAchievement,
+} from "./profileInsights";
+
+const WEEKDAY_KEYS = ["dayMon", "dayTue", "dayWed", "dayThu", "dayFri", "daySat", "daySun"] as const;
+
+const ACHIEVEMENT_TONE_CLASSES: Record<ProfileAchievement["tone"], string> = {
+  purple: "border-[#a371f7]/50 bg-[#a371f7]/12 text-[#d2a8ff]",
+  amber: "border-[#d29922]/50 bg-[#d29922]/12 text-[#e3b341]",
+  green: "border-[#238636]/60 bg-[#238636]/15 text-[#3fb950]",
+  blue: "border-[#1f6feb]/50 bg-[#1f6feb]/12 text-[#58a6ff]",
+  rose: "border-[#f85149]/50 bg-[#f85149]/12 text-[#ff7b72]",
+  emerald: "border-[#2ea043]/50 bg-[#2ea043]/12 text-[#56d364]",
+};
 
 type OwnershipFilter = "all" | "mine" | "other";
 type RepoFilter = "all" | "sources" | "forks" | "private" | "tracked";
@@ -312,6 +329,7 @@ export function ProfileView() {
   const [loadingRangeKey, setLoadingRangeKey] = useState<string | null>(null);
   const [topReposOpen, setTopReposOpen] = useState(true);
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [trackedInsights, setTrackedInsights] = useState<TeamInsights | null>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const trackMenuRef = useRef<HTMLDivElement>(null);
   const inFlightYearRef = useRef<Set<string>>(new Set());
@@ -805,6 +823,111 @@ export function ProfileView() {
   const contributionStats = useMemo(
     () => computeContributionStats(filteredActivity),
     [filteredActivity]
+  );
+
+  const trackedRepoIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const r of detail?.repos ?? []) {
+      if (typeof r.trackedRepoId === "number" && r.trackedRepoId > 0) {
+        ids.add(r.trackedRepoId);
+      }
+    }
+    return Array.from(ids).sort((a, b) => a - b);
+  }, [detail?.repos]);
+
+  const trackedRepoKey = trackedRepoIds.join(",");
+
+  useEffect(() => {
+    if (!trackedRepoKey || typeof api.getTeamInsights !== "function") {
+      setTrackedInsights(null);
+      return;
+    }
+    let fromUnix: number | null = null;
+    let toUnix: number | null = null;
+    if (hasCustomRange) {
+      fromUnix = Math.floor(parseDayUTC(dateFrom) / 1000);
+      toUnix = Math.floor((parseDayUTC(dateTo) + DAY_MS - 1000) / 1000);
+    } else if (selectedYear !== "all") {
+      const y = Number(selectedYear);
+      if (Number.isFinite(y) && y > 1970) {
+        fromUnix = Math.floor(Date.UTC(y, 0, 1) / 1000);
+        toUnix = Math.floor(Date.UTC(y, 11, 31, 23, 59, 59) / 1000);
+      }
+    }
+    let cancelled = false;
+    void api
+      .getTeamInsights({
+        repoIds: trackedRepoIds,
+        branchMode: "default",
+        branchName: "",
+        excludeMerges: true,
+        fromUnix,
+        toUnix,
+        metric: "commits",
+        granularity: "auto",
+        noiseFilterEnabled: false,
+        hideNoiseOnlyCommits: false,
+        searchAuthor: "",
+        timezoneMode: settings.timezoneMode === "author" ? "author" : "utc",
+      })
+      .then((res) => {
+        if (!cancelled) setTrackedInsights(res);
+      })
+      .catch(() => {
+        if (!cancelled) setTrackedInsights(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [trackedRepoKey, trackedRepoIds, hasCustomRange, dateFrom, dateTo, selectedYear, settings.timezoneMode]);
+
+  const activityRhythm = useMemo(
+    () => computeActivityRhythm(filteredActivity),
+    [filteredActivity]
+  );
+
+  const hourlyRhythm = useMemo(
+    () => computeHourlyRhythm(trackedInsights),
+    [trackedInsights]
+  );
+
+  const achievements = useMemo(
+    () =>
+      computeProfileAchievements({
+        totalCommits: filteredActivityTotal,
+        maxDayCommits: activityRhythm.maxDayCommits,
+        longestStreak: contributionStats.longestStreak,
+        longestBreak: activityRhythm.longestBreak,
+        weekendPct: activityRhythm.weekendPct,
+        peakWeekday: activityRhythm.peakWeekday,
+        languageCount: languages.items.length,
+        hourly: hourlyRhythm,
+      }),
+    [
+      filteredActivityTotal,
+      activityRhythm.maxDayCommits,
+      activityRhythm.longestBreak,
+      activityRhythm.weekendPct,
+      activityRhythm.peakWeekday,
+      contributionStats.longestStreak,
+      languages.items.length,
+      hourlyRhythm,
+    ]
+  );
+
+  const unlockedAchievementsCount = useMemo(
+    () => achievements.filter((a) => a.unlocked).length,
+    [achievements]
+  );
+
+  const maxWeekdayCount = useMemo(
+    () => Math.max(0, ...activityRhythm.weekdayTotals),
+    [activityRhythm.weekdayTotals]
+  );
+
+  const maxHourCount = useMemo(
+    () => Math.max(0, ...hourlyRhythm.hourTotals),
+    [hourlyRhythm.hourTotals]
   );
 
   const wrappedActivity = wrappedYearData ? wrappedYearData.activity : filteredActivity;
@@ -1308,51 +1431,85 @@ export function ProfileView() {
               )}
             </div>
             {detail && detail.activity.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span
-                  data-testid="activity-total-pill"
-                  className="px-2 py-0.5 rounded-full border border-[#1f6feb]/50 bg-[#1f6feb]/15 text-[#58a6ff] font-medium"
-                >
-                  {plural("commitsCountPlural", filteredActivityTotal)}
-                </span>
-                <span
-                  title={formatStreakRange(
-                    contributionStats.currentStreakStart,
-                    contributionStats.currentStreakEnd,
-                    locale
-                  )}
-                  className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
-                >
-                  {t("currentStreakLabel")}:{" "}
-                  <strong className="text-[var(--text-primary)]">{contributionStats.currentStreak}d</strong>
-                </span>
-                <span
-                  title={formatStreakRange(
-                    contributionStats.longestStreakStart,
-                    contributionStats.longestStreakEnd,
-                    locale
-                  )}
-                  className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
-                >
-                  {t("longestStreakLabel")}:{" "}
-                  <strong className="text-[var(--text-primary)]">{contributionStats.longestStreak}d</strong>
-                </span>
+              <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                <DateRangePicker
+                  from={dateFrom}
+                  to={dateTo}
+                  onChange={(f, to) => {
+                    setDateFrom(f);
+                    setDateTo(to);
+                    if (f || to) setSelectedYear("all");
+                  }}
+                  locale={locale}
+                />
               </div>
             )}
           </div>
 
           {detail && detail.activity.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
-              <DateRangePicker
-                from={dateFrom}
-                to={dateTo}
-                onChange={(f, to) => {
-                  setDateFrom(f);
-                  setDateTo(to);
-                  if (f || to) setSelectedYear("all");
-                }}
-                locale={locale}
-              />
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span
+                data-testid="activity-total-pill"
+                className="px-2 py-0.5 rounded-full border border-[#1f6feb]/50 bg-[#1f6feb]/15 text-[#58a6ff] font-medium"
+              >
+                {plural("commitsCountPlural", filteredActivityTotal)}
+              </span>
+              <span
+                title={formatStreakRange(
+                  contributionStats.currentStreakStart,
+                  contributionStats.currentStreakEnd,
+                  locale
+                )}
+                className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+              >
+                {t("currentStreakLabel")}:{" "}
+                <strong className="text-[var(--text-primary)]">{contributionStats.currentStreak}d</strong>
+              </span>
+              <span
+                title={formatStreakRange(
+                  contributionStats.longestStreakStart,
+                  contributionStats.longestStreakEnd,
+                  locale
+                )}
+                className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+              >
+                {t("longestStreakLabel")}:{" "}
+                <strong className="text-[var(--text-primary)]">{contributionStats.longestStreak}d</strong>
+              </span>
+              <span
+                data-testid="longest-break-pill"
+                title={formatStreakRange(
+                  activityRhythm.longestBreakStart,
+                  activityRhythm.longestBreakEnd,
+                  locale
+                )}
+                className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+              >
+                {t("longestBreakLabel")}:{" "}
+                <strong className="text-[var(--text-primary)]">{activityRhythm.longestBreak}d</strong>
+              </span>
+              {activityRhythm.peakWeekday >= 0 && (
+                <span
+                  data-testid="peak-weekday-pill"
+                  className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                >
+                  {t("favoriteWeekdayLabel")}:{" "}
+                  <strong className="text-[var(--text-primary)]">
+                    {t(WEEKDAY_KEYS[activityRhythm.peakWeekday])}
+                  </strong>{" "}
+                  ({activityRhythm.peakWeekdayPct}%)
+                </span>
+              )}
+              {hourlyRhythm.peakHour >= 0 && (
+                <span
+                  data-testid="peak-hour-pill"
+                  className="px-2 py-0.5 rounded-full border border-[#a371f7]/50 bg-[#a371f7]/10 text-[#d2a8ff]"
+                >
+                  {t("peakHourLabel")}:{" "}
+                  <strong>{String(hourlyRhythm.peakHour).padStart(2, "0")}:00</strong>{" "}
+                  ({hourlyRhythm.peakHourPct}%)
+                </span>
+              )}
             </div>
           )}
 
@@ -1477,6 +1634,94 @@ export function ProfileView() {
               </button>
             </div>
           )}
+
+          {detail && filteredActivityTotal > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div
+                data-testid="weekday-mini-chart"
+                className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/40 p-2.5 space-y-2"
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-[var(--text-muted)]">{t("weekdayDistribution")}</span>
+                  {activityRhythm.peakWeekday >= 0 && (
+                    <span className="text-[#58a6ff] font-mono">
+                      {t(WEEKDAY_KEYS[activityRhythm.peakWeekday])} · {activityRhythm.peakWeekdayPct}%
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-7 gap-1.5 items-end h-14">
+                  {activityRhythm.weekdayTotals.map((count, idx) => {
+                    const pct = maxWeekdayCount > 0 ? Math.max(count > 0 ? 12 : 4, Math.round((count / maxWeekdayCount) * 100)) : 4;
+                    const isPeak = idx === activityRhythm.peakWeekday && count > 0;
+                    const share = filteredActivityTotal > 0 ? Math.round((count / filteredActivityTotal) * 100) : 0;
+                    return (
+                      <div
+                        key={WEEKDAY_KEYS[idx]}
+                        title={`${t(WEEKDAY_KEYS[idx])}: ${formatCount(count)} (${share}%)`}
+                        className="flex flex-col items-center gap-1 h-full justify-end"
+                      >
+                        <div
+                          className={`w-full rounded-sm transition-all ${
+                            isPeak ? "bg-[#58a6ff]" : count > 0 ? "bg-[#1f6feb]/55" : "bg-[var(--bg-elevated)]"
+                          }`}
+                          style={{ height: `${pct}%` }}
+                        />
+                        <span className={`text-[10px] leading-none ${isPeak ? "text-[var(--text-primary)] font-medium" : "text-[var(--text-muted)]"}`}>
+                          {t(WEEKDAY_KEYS[idx])}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div
+                data-testid="hour-mini-chart"
+                className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/40 p-2.5 space-y-2"
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-[var(--text-muted)]">{t("hourDistribution")}</span>
+                  {hourlyRhythm.peakHour >= 0 && (
+                    <span className="text-[#d2a8ff] font-mono">
+                      {String(hourlyRhythm.peakHour).padStart(2, "0")}:00 · {hourlyRhythm.peakHourPct}%
+                    </span>
+                  )}
+                </div>
+                {hourlyRhythm.totalCommits > 0 ? (
+                  <div className="space-y-1">
+                    <div className="grid gap-0.5 items-end h-[42px]" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}>
+                      {hourlyRhythm.hourTotals.map((count, hour) => {
+                        const pct = maxHourCount > 0 ? Math.max(count > 0 ? 12 : 4, Math.round((count / maxHourCount) * 100)) : 4;
+                        const isPeak = hour === hourlyRhythm.peakHour && count > 0;
+                        const share = hourlyRhythm.totalCommits > 0 ? Math.round((count / hourlyRhythm.totalCommits) * 100) : 0;
+                        return (
+                          <div
+                            key={hour}
+                            title={`${String(hour).padStart(2, "0")}:00 — ${formatCount(count)} (${share}%)`}
+                            className={`w-full rounded-[2px] transition-all ${
+                              isPeak ? "bg-[#a371f7]" : count > 0 ? "bg-[#a371f7]/45" : "bg-[var(--bg-elevated)]"
+                            }`}
+                            style={{ height: `${pct}%` }}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div className="flex justify-between text-[9px] font-mono text-[var(--text-muted)] leading-none">
+                      <span>00</span>
+                      <span>06</span>
+                      <span>12</span>
+                      <span>18</span>
+                      <span>23</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-[54px] flex items-center justify-center text-[11px] text-[var(--text-muted)] text-center px-2">
+                    {t("hourDistributionEmpty")}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </section>
 
         <div className="flex flex-col gap-4">
@@ -1509,6 +1754,48 @@ export function ProfileView() {
         </div>
       </div>
       </div>
+
+      {/* Achievements */}
+      {detail && (
+        <section
+          data-testid="profile-achievements"
+          className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">🏆 {t("achievementsTitle")}</h2>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+              <strong className="text-[var(--text-primary)]">{unlockedAchievementsCount}</strong> / {achievements.length}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2">
+            {achievements.map((ach) => {
+              const title = t(ach.titleKey);
+              const desc = t(ach.descKey);
+              return (
+                <div
+                  key={ach.id}
+                  title={desc}
+                  data-testid={`achievement-${ach.id}`}
+                  data-unlocked={ach.unlocked ? "true" : "false"}
+                  className={`rounded-md border px-2.5 py-2 flex items-start gap-2 transition-colors ${
+                    ach.unlocked
+                      ? ACHIEVEMENT_TONE_CLASSES[ach.tone]
+                      : "border-[var(--border-default)] bg-[var(--bg-canvas)]/40 text-[var(--text-muted)] opacity-50 grayscale"
+                  }`}
+                >
+                  <span className="text-base leading-none mt-0.5 shrink-0" aria-hidden="true">
+                    {ach.emoji}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold leading-tight truncate">{title}</div>
+                    <div className="text-[10px] leading-snug opacity-85 line-clamp-2 mt-0.5">{desc}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Repositories List */}
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
